@@ -1,0 +1,44 @@
+# --------- pytorch --------- #
+torch>=2.0.0
+torchvision>=0.15.0
+lightning>=2.0.0
+torchmetrics>=0.11.4
+
+# --------- hydra --------- #
+hydra-core==1.3.2
+hydra-colorlog==1.2.0
+# hydra-optuna-sweeper==1.2.0  # removed for this project: hyperparameter-sweep plugin; pins an old optuna/SQLAlchemy, not used here
+
+# --------- loggers --------- #
+# wandb
+# neptune-client
+# mlflow
+# comet-ml
+# aim>=3.16.2  # no lower than 3.16.2, see https://github.com/aimhubio/aim/issues/2550
+
+# --------- others --------- #
+rootutils       # standardizing the project root setup
+# pre-commit  # removed for this project: upstream developer tooling
+rich            # beautiful text formatting in terminal
+pytest          # tests
+# sh            # for running bash commands in some tests (linux/macos only)
+phonemizer      # phonemization of text
+tensorboard
+librosa
+Cython
+numpy
+einops
+inflect
+Unidecode
+scipy
+torchaudio
+matplotlib
+pandas
+conformer==0.3.2
+diffusers # developed using version ==0.25.0
+# notebook  # removed for this project: Jupyter, not needed to train or synthesise
+# ipywidgets  # removed for this project: Jupyter widgets, not needed
+# gradio==3.43.2  # removed for this project: web demo app (matcha-tts-app) only; very old, heavy dependency tree
+gdown
+wget
+seaborn

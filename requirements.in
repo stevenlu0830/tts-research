@@ -1,0 +1,22 @@
+# Direct dependencies. Edit THIS file, then regenerate the pinned lock file:
+#   uv pip compile requirements.in --universal --python-version 3.10 -o requirements.txt
+# requirements.txt pins every package (including indirect ones) for both macOS and Linux.
+
+# Matcha-TTS, vendored and installed in editable mode so our changes take effect immediately.
+-e ./third_party/Matcha-TTS
+
+# PyTorch 2.8: torchaudio 2.9+ moved audio loading to torchcodec, which Matcha's data loader does not use.
+torch==2.8.*
+torchaudio==2.8.*
+torchvision==0.23.*
+
+# Matcha's compiled alignment code is built against numpy 1.x and fails to import under numpy 2.
+numpy<2
+
+# Matcha imports diffusers.models.lora, which later diffusers releases removed.
+diffusers==0.25.0
+# diffusers 0.25 imports huggingface_hub.cached_download, removed in huggingface_hub 0.26.
+huggingface_hub<0.26
+
+# Experiment tracking (watch training on the cloud GPU from the Mac).
+wandb
