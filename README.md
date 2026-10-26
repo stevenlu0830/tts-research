@@ -5,6 +5,13 @@ per-speaker (specialized) models as each speaker's training data shrinks from 2 
 Models are Matcha-TTS trained from scratch on Hi-Fi TTS (OpenSLR SLR109), with a frozen universal
 HiFi-GAN vocoder.
 
+## Decisions (Phase 0)
+
+- GPU: one RTX 4090 rented on RunPod. The Mac handles data prep, evaluation and smoke tests.
+- Language: English only (Hi-Fi TTS).
+- Listening test: not run; naturalness is measured with UTMOS only.
+- Pretrain-and-fine-tune stretch arm: undecided; it is the first item cut if GPU time runs short.
+
 ## Layout
 
 ```
@@ -16,6 +23,7 @@ analysis/        # notebooks for curves, slopes, confidence intervals         [P
 third_party/
   Matcha-TTS/    # vendored Matcha-TTS source; local changes listed in third_party/README.md
 hi_fi_tts_v0/    # raw dataset download, git-ignored
+data/            # processed audio from the data-prep scripts, git-ignored
 checkpoints/     # pretrained + trained model files, git-ignored
 outputs/         # synthesised audio and run results, git-ignored
 ```

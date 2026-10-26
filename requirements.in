@@ -20,3 +20,13 @@ huggingface_hub<0.26
 
 # Experiment tracking (watch training on the cloud GPU from the Mac).
 wandb
+
+# Data preparation and evaluation.
+# WER/CER between ASR transcripts and the reference text.
+jiwer
+# Loudness measurement and normalisation of the training audio.
+pyloudnorm
+# ASR and speaker models (HuBERT, WavLM). huggingface_hub<0.26 above caps this at 4.48.x.
+transformers
+# Fast Whisper on Apple Silicon for checking transcripts on the Mac; not installed on the Linux GPU box.
+mlx-whisper ; sys_platform == 'darwin' and platform_machine == 'arm64'
