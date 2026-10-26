@@ -1,0 +1,229 @@
+# Implementation plan
+
+How the study in the [project README](../../README.md) gets built, in nine phases (0–8). Phases 0–3
+run on the Mac and cost nothing. The GPU is rented only once the pipeline works end to end, so no
+money is spent finding bugs. Weeks match the 12-week timeline in the project README and assume
+roughly full-time work; part-time, stretch Phases 1–3 to about 4 weeks.
+
+## At a glance
+
+| Phase | Weeks | Where | Done when | Status |
+| --- | --- | --- | --- | --- |
+| [0. Decisions and setup](#phase-0-decisions-and-setup) | W1 (days 1–2) | Mac | Matcha's own pretrained model speaks a sentence on the Mac | Done |
+| [1. Data pipeline](#phase-1-data-pipeline) | W1–W2 | Mac | Filelists for all 52 runs exist and pass automatic checks | In progress |
+| [2. Evaluation pipeline](#phase-2-evaluation-pipeline) | W2 | Mac | Reference scores on real recordings look sane | Not started |
+| [3. Training harness](#phase-3-training-harness) | W2–W3 | Mac | One command takes a config all the way to a row of metrics | Not started |
+| [4. Pilot](#phase-4-pilot) | W3 | RunPod | Go/no-go decision, real time per run, step budget fixed | Not started |
+| [5. Main training grid](#phase-5-main-training-grid) | W4–W8 | RunPod | 50 runs done, each with test audio and metrics | Not started |
+| [6. Analysis](#phase-6-analysis) | W6–W9 | Mac | Final figures, slope tests, a verdict on H1–H3 | Not started |
+| [7. Listening test](#phase-7-listening-test) | — | — | — | Dropped |
+| [8. Writing](#phase-8-writing) | W9–W12 | Mac | Thesis submitted | Not started |
+
+The main risks to the schedule are the speaker-balanced sampler and checkpoint selection in Phase 3,
+and alignment in Phase 4. Everything else is routine scripting.
+
+## Phase 0: Decisions and setup
+
+**Decisions** (recorded in the project README):
+
+- GPU: one RTX 4090 rented on RunPod.
+- Language: English only.
+- Human listening test: not run; UTMOS measures naturalness.
+- Pretrain-and-fine-tune stretch arm: undecided, first to be cut.
+
+**Setup:**
+
+- Private GitHub repo with the layout in the project README.
+- Python 3.10 with pinned versions in `requirements.txt`, generated from `requirements.in`.
+- Matcha-TTS vendored into `third_party/Matcha-TTS/` because the study modifies it. Every change is
+  listed in `third_party/README.md`.
+- Weights & Biases account for watching training from the Mac.
+
+**Done when:** Matcha's pretrained VCTK multi-speaker checkpoint plus the universal HiFi-GAN vocoder
+synthesize a sentence on the Mac (`scripts/phase0_check.sh`). This proves the install, the phoneme
+converter (espeak-ng) and the vocoder all work.
+
+## Phase 1: Data pipeline
+
+1. **Download** Hi-Fi TTS (about 41 GB) to the Mac. Preprocessing needs no GPU, and the processed
+   result is only about 4 GB to upload later.
+2. **`speaker_stats.py`:** hours of usable audio per speaker. Pick targets A, B and C (clean audio,
+   mixed gender); the other 7 become the pool. Output: `reports/speaker_stats.md`.
+3. **`prepare_data.py`:**
+   - keep clips of 1–15 s;
+   - drop clips whose ASR transcript has CER above about 5–10% (Whisper runs fast on Apple Silicon);
+   - convert to mono, resample to 22.05 kHz, trim silence, normalize loudness;
+   - convert text to phonemes.
+4. **`make_splits.py`:**
+   - lock 50 dev and 100 test sentences per target first;
+   - then build the nested 10/30/60/120-minute subsets with a fixed seed;
+   - build the second 10-minute subset from unused clips;
+   - take 2 h per pool speaker.
+5. **`make_filelists.py`:** `path|spk_id|text` for G3 and G+, `path|text` for S. Compute each run's
+   mel mean and standard deviation.
+6. **`check_data.py`:** automatic checks that every smaller subset is inside the larger one,
+   durations are within ±2% of target, no dev or test text appears in any training set, and speaker
+   IDs are consistent.
+
+**Done when:** `check_data.py` passes for all 52 run configurations.
+
+**Progress:** speakers are chosen (`reports/speaker_stats.md`) and held-out candidate lists exist
+(`splits/candidates/`).
+
+## Phase 2: Evaluation pipeline
+
+Build this before any training.
+
+1. **`evaluate.py`:** takes a folder of clips plus their texts and returns one CSV row per clip with:
+   - WER and CER (HuBERT-large CTC, text normalized, scored with `jiwer`), with Whisper as a second
+     check;
+   - SIM (WavLM-large and ECAPA-TDNN);
+   - UTMOS;
+   - MCD and log-F0 error.
+
+   Reuse existing implementations of these metrics where possible rather than writing new ones; it
+   saves time and keeps the numbers comparable to published work.
+2. **Real-recording references:** WER of the real test recordings, the same-speaker SIM ceiling, the
+   different-speaker SIM floor, and UTMOS.
+3. **Vocoder-only reference:** convert real recordings to mel spectrograms and back through HiFi-GAN,
+   then score them. This is the best result any model in this setup can reach.
+
+**Done when:** real-recording WER is low (a few percent), same-speaker SIM is clearly above
+different-speaker SIM, and the vocoder-only result sits just below the real recordings. If any of
+these fails, the metric setup is wrong, not the models.
+
+## Phase 3: Training harness
+
+**Changes to Matcha-TTS** (keep them small and list each one in `third_party/README.md`):
+
+- **Count training in steps, not epochs.** At 10 minutes an epoch is only a few steps. Set
+  `max_steps`, run validation every N steps, and save a checkpoint every 10k steps, keeping all of
+  them.
+- **Speaker-balanced sampler** for G3 and G+, so the 14 h pool doesn't drown out a 10-minute target.
+  This is the one real code change.
+- **Configurable per run:** `n_spks` (1, 3 or 10), seed, and per-run statistics, all set from config.
+
+**Scripts:**
+
+- **`make_grid.py`:** writes the 52 run configs (50 main + 2 pilot) from one table of arms, speakers,
+  levels, seeds and subsets.
+- **`select_checkpoint.py`:** synthesizes the 50 dev sentences at each checkpoint, scores dev WER, and
+  keeps the best (ties broken by SIM).
+- **`synthesize.py`:** generates the test sentences with fixed settings for every run: Matcha's
+  default sampling steps and temperature, speaking rate 1.0, and a fixed seed per sentence.
+- **`run_queue.sh`:** for each unfinished run: train → select checkpoint → synthesize → evaluate →
+  copy results. Resumes from the latest checkpoint, skips finished runs, and shuts the machine down
+  at the end.
+
+**Done when:** a CPU smoke test (300 steps on a 2-minute slice, one S run and one G+ run) shows the
+loss falling and produces a metrics row. The audio will be garbage at that point; the test is of the
+plumbing, not the quality.
+
+## Phase 4: Pilot
+
+The first GPU rental.
+
+1. Rent one RTX 4090 on RunPod, clone the repo, upload the processed data, and confirm the smoke test
+   passes there.
+2. Train **S-A at 10 min** and **G+ at 10 min**. Watch alignment, loss and dev WER over time.
+3. Measure steps per second, the step at which dev WER stops improving, GPU memory, and whether two
+   runs fit on the GPU at once (see [Speeding up Phase 5](#speeding-up-phase-5)).
+
+**Go/no-go:**
+
+- **Go** if G+ at 10 min is intelligible and the pipeline ran on the cloud without help. Fix the step
+  budget at about 1.5× the point where dev WER stopped improving, then recompute the total cost.
+- **No-go** if alignment fails even for G+: switch every arm to FastSpeech2 with MFA alignments. This
+  costs about one extra week.
+- Also decide on the optional 5-minute level here.
+
+## Phase 5: Main training grid
+
+Run in priority order, so that a budget or time cut still leaves a complete story:
+
+1. Seed 1, all arms, at **10 and 120 min**: the two extremes already answer H1 and H3.
+2. Seed 1 at **30 min**, then **60 min**.
+3. Seed 2 for everything.
+4. The second 10-minute subset.
+5. The stretch arm, if in scope.
+
+Every few days, copy results back to the Mac and track GPU-hours spent against the budget. Use the
+waiting time to draft the Method chapter.
+
+**Done when:** all 50 runs have a selected checkpoint, test audio and metric rows. Runs that didn't
+converge are recorded, not deleted.
+
+### Expected training time
+
+Every run gets the same step budget, so training time is the same for every arm: a 10-minute S run
+takes as long as a 120-minute G+ run. The speeds below are assumptions until the pilot measures them.
+
+| Step per run | Optimistic | Central | Pessimistic |
+| --- | --- | --- | --- |
+| Training | 100k steps at 10/s = 2.8 h | 125k steps at 8/s = 4.3 h | 150k steps at 6/s = 6.9 h |
+| Checkpoint selection | 0.1 h | 0.15 h | 0.2 h |
+| Test synthesis + evaluation | 0.1 h | 0.1 h | 0.15 h |
+| Startup, copying results | 0.05 h | 0.05 h | 0.05 h |
+| **Total per run** | **≈ 3.1 h** | **≈ 4.6 h** | **≈ 7.3 h** |
+
+| Stage (central estimate, one GPU) | Runs | GPU-hours | Running time |
+| --- | --- | --- | --- |
+| 1. Seed 1 at 10 and 120 min | 10 | 46 | ~2 days |
+| 2. Seed 1 at 30 and 60 min | 10 | 46 | ~2 days |
+| 3. Seed 2, all levels | 20 | 92 | ~4 days |
+| 4. Second 10-min subset, 2 seeds | 10 | 46 | ~2 days |
+| **Main grid subtotal** | **50** | **≈ 230** | **≈ 9.6 days** |
+| 5. Stretch arm (optional) | 13 | ≈ 20 | ~1 day |
+| Margin for crashes and reruns (+20%) | — | ≈ 50 | ~2 days |
+| **Total** | | **≈ 300** | **≈ 12–13 days** |
+
+After the pilot, replace the assumptions with measured numbers:
+
+```
+GPU-hours = 50 × ( steps / (steps per second × 3600) + 0.3 )
+```
+
+### Speeding up Phase 5
+
+- **Two runs per GPU at once.** Matcha is small and leaves the GPU idle while the CPU loads data and
+  runs the alignment step. A second run fills those gaps, probably for about 1.5× total throughput
+  rather than 2×. Because rental is billed by the hour, this also cuts the cost by about a third.
+  Test it in the pilot: if two runs together reach more than about 1.2× the solo steps per second,
+  use it.
+- **Two rented GPUs.** The total GPU-hours stay the same, so the cost is the same, but the grid
+  finishes in about half the time. Give each machine half of every stage so stage 1 still finishes
+  first.
+- **Cache mel spectrograms to disk** and rent a machine with at least 8 CPU cores; with a fast GPU,
+  data loading is often the real bottleneck.
+
+| Setup (central case, 50 runs) | GPU-hours paid | Finishes in | Cost at $0.35–0.70/h |
+| --- | --- | --- | --- |
+| 1 GPU, 1 run at a time | 230 | ~9.6 days | ~$80–160 |
+| 1 GPU, 2 runs at a time | ~153 | ~6.4 days | ~$55–105 |
+| 2 GPUs, 1 run each | 230 | ~4.8 days | ~$80–160 |
+| 2 GPUs, 2 runs each | ~153 | ~3.2 days | ~$55–105 |
+
+## Phase 6: Analysis
+
+1. Merge the per-clip CSVs. Compute excess WER (model WER minus real-recording WER), normalized SIM
+   ((SIM − floor) / (ceiling − floor)) and failure rate (share of sentences with WER above 50%).
+2. Fit the slope per halving of data for each arm and speaker, and the mixed model
+   `metric ~ arm * log2(minutes) + (1 | speaker) + (1 | sentence)`. The `arm × log2(minutes)`
+   interaction is the test of H1.
+3. Bootstrap confidence intervals over sentences; show the spread across seeds and subsets.
+4. Compute the data-efficiency ratio (minutes each arm needs to reach a fixed quality bar) and the
+   breakdown points.
+5. Make the figures: metric against minutes, the gap plot, the slope table.
+
+**Done when:** each hypothesis has a verdict backed by a number with a confidence interval.
+
+## Phase 7: Listening test
+
+Dropped in Phase 0: naturalness is measured with UTMOS only. If it comes back into scope, it needs
+ethics approval (start in Phase 4, approvals are slow), clips from the 10 and 30 min conditions with
+real recordings mixed in as anchors, and 15–20 listeners.
+
+## Phase 8: Writing
+
+Introduction and Method can be written during Phase 5, and Results during Phase 6. Weeks 11–12 are
+for Discussion, supervisor feedback and revisions.

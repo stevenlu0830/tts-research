@@ -1,25 +1,270 @@
-# generic-tts-vs-independent-tts
+# Generic vs. Specialized TTS Under Data Scarcity
 
-Undergraduate thesis: does one generic multi-speaker TTS model degrade more slowly than separate
-per-speaker (specialized) models as each speaker's training data shrinks from 2 hours to 10 minutes?
-Models are Matcha-TTS trained from scratch on Hi-Fi TTS (OpenSLR SLR109), with a frozen universal
-HiFi-GAN vocoder.
+This thesis tests whether one shared multi-speaker TTS model loses quality more slowly than separate
+per-speaker models as each speaker's training data shrinks from 2 hours to 10 minutes. It trains 20
+configurations (×2 seeds) from scratch on Hi-Fi TTS and compares them on intelligibility (WER),
+speaker similarity (SIM) and naturalness, for an estimated 200–300 GPU-hours over 12 weeks.
 
-## Decisions (Phase 0)
+The phase-by-phase implementation plan is in [docs/plan/README.md](docs/plan/README.md).
 
-- GPU: one RTX 4090 rented on RunPod. The Mac handles data prep, evaluation and smoke tests.
-- Language: English only (Hi-Fi TTS).
-- Listening test: not run; naturalness is measured with UTMOS only.
-- Pretrain-and-fine-tune stretch arm: undecided; it is the first item cut if GPU time runs short.
+## Contents
 
-## Layout
+- [Research question and hypotheses](#research-question-and-hypotheses)
+- [Prior work and contribution](#prior-work-and-contribution)
+- [Data](#data)
+- [Experimental design](#experimental-design)
+- [Training protocol](#training-protocol)
+- [Evaluation and analysis](#evaluation-and-analysis)
+- [Compute and resources](#compute-and-resources)
+- [Timeline](#timeline)
+- [Risks and mitigations](#risks-and-mitigations)
+- [Decisions](#decisions)
+- [Repository](#repository)
+- [Sources](#sources)
+
+## Research question and hypotheses
+
+**Question:** as each target speaker's training data falls from 120 to 10 minutes, which degrades
+more slowly: one generic multi-speaker model, or a specialized model per speaker?
+
+- **H1: The generic model degrades more slowly.** Its advantage in WER and SIM over specialized
+  models grows as per-speaker data shrinks.
+- **H2: The number of speakers matters, not only total data.** At 10–30 minutes per target, a
+  generic model with 7 extra fixed-size speakers (G+) beats one trained on the 3 targets alone (G3).
+  The two converge by 2 hours.
+- **H3: Specialized models have a breakdown point.** Below some per-speaker amount, expected between
+  10 and 30 minutes, they stop producing intelligible speech, defined here as test WER above 50%.
+
+## Prior work and contribution
+
+The closest prior study already favours the generic approach, so this thesis extends it rather than
+overturning it. [Latorre et al. (ICASSP 2019)](https://arxiv.org/abs/1811.06315) found that
+Tacotron2-style models trained on 5k sentences from 7 speakers sounded more natural than
+single-speaker models trained on 15k sentences, and were more stable.
+
+This study adds four things:
+
+1. **A modern architecture:** a non-autoregressive model (Matcha-TTS) instead of Tacotron2.
+2. **Much less data per target:** down to 10 minutes (about 150 sentences), where their smallest
+   target set was 1,250 sentences.
+3. **Data vs. speakers, separated:** comparing G3 with G+ shows whether gains come from more total
+   data or from more speakers.
+4. **Breakdown points:** the per-speaker amount where each approach fails, measured with objective
+   metrics over multiple seeds.
+
+Large pretrained and zero-shot models are the practical answer to low-resource TTS today. This study
+instead asks a controlled from-scratch question, which matters where no pretrained model exists,
+such as low-resource languages.
+
+## Data
+
+The study uses Hi-Fi TTS because it has 17+ hours for each of 10 speakers. The usual multi-speaker
+corpora give each speaker under 30 minutes.
+
+| Dataset | Speakers | Audio per speaker | Fit |
+| --- | --- | --- | --- |
+| [Hi-Fi TTS (SLR109)](https://openslr.org/109) | 10 | 17+ h, 44.1 kHz, CC BY 4.0 | Used |
+| [VCTK](https://huggingface.co/datasets/CSTR-Edinburgh/vctk) | 110 | about 24 min (around 400 sentences) | Too little for the 2 h level |
+| LibriTTS | about 2,450 | about 14 min on average | Too little for the 2 h level |
+
+- **Targets (A, B, C):** 3 Hi-Fi TTS speakers with clean audio and mixed gender.
+- **Extra-speaker pool:** the other 7 speakers, fixed at 2 h each (14 h total) at every data level.
+  Only G+ uses them.
+- **Audio:** resampled from 44.1 to 22.05 kHz to match the vocoder; leading and trailing silence
+  trimmed.
+- **Held-out sets per target:** 50 dev sentences for checkpoint selection and 100 test sentences for
+  results. Both have real recordings and are never trained on.
+- **Nested subsets:** each target's 120 min set contains its 60 min set, which contains its 30 min
+  set, and so on down to 10 min. Durations are measured after trimming.
+- **Subset variance:** a second, independently drawn 10 min subset per target shows how much the
+  choice of sentences matters at the smallest level.
+
+### Speakers chosen
+
+From [reports/speaker_stats.md](reports/speaker_stats.md). "Usable" means 1–15 s clips whose text
+has no digits or symbols.
+
+| Role | Speaker ID | Hi-Fi TTS reader | Gender | Subset | Usable hours |
+| --- | --- | --- | --- | --- | --- |
+| Target A | 0 | 92 (Cori Samuel) | F | clean | 27.0 |
+| Target B | 1 | 6097 (Phil Benson) | M | clean | 29.7 |
+| Target C | 2 | 9017 (John Van Stan) | M | clean | 55.7 |
+| Pool P1 | 3 | 6670 (Mike Pelton) | M | other | 17.6 |
+| Pool P2 | 4 | 6671 (Tony Oliva) | M | other | 23.9 |
+| Pool P3 | 5 | 8051 (Maria Kasper) | F | other | 30.2 |
+| Pool P4 | 6 | 9136 (Helen Taylor) | F | other | 24.1 |
+| Pool P5 | 7 | 11614 (Sylviamb) | F | other | 22.0 |
+| Pool P6 | 8 | 11697 (Celine Major) | F | other | 26.0 |
+| Pool P7 | 9 | 12787 (LikeManyWaters) | F | other | 27.2 |
+
+## Experimental design
+
+Three training arms are crossed with four per-speaker data levels: 10, 30, 60 and 120 minutes. Across
+levels, only the target speakers' data changes. The architecture, vocoder, step budget and
+extra-speaker pool stay fixed.
+
+| Arm | Training data per run | Speaker conditioning | Runs per seed |
+| --- | --- | --- | --- |
+| **S**: specialized | 1 target speaker at the level | None | 3 targets × 4 levels = 12 |
+| **G3**: generic, targets only | A + B + C, each at the level | Learned speaker-ID embedding | 4 |
+| **G+**: generic + pool | A + B + C at the level, plus 7 pool speakers × 2 h | Learned speaker-ID embedding | 4 |
+| **Total** | | | 20 per seed, 40 with 2 seeds |
+
+- **Optional 5 min level:** added if the pilot shows G+ still works at 10 min, to find where it
+  breaks.
+- **Stretch arm (if time allows):** pretrain on the pool, then fine-tune per target. This is the
+  method used in practice and answers the obvious examiner question.
+
+Only the target data shrinks; the extra-speaker pool stays fixed. Each box below is one trained model
+and the rows inside it are its training data (5 models per data level):
+
+```
+S: specialized             G3: generic, targets only    G+: generic + pool
+3 models, one per target   1 model, 3 speakers          1 model, 10 speakers
+
++----------------------+   +------------------------+   +------------------------+
+| Model S-A            |   | Model G3               |   | Model G+               |
+|  [A: 10-120 min]     |   |  [A: 10-120 min]       |   |  [A: 10-120 min]       |
++----------------------+   |  [B: 10-120 min]       |   |  [B: 10-120 min]       |
++----------------------+   |  [C: 10-120 min]       |   |  [C: 10-120 min]       |
+| Model S-B            |   +------------------------+   |  (pool: 7 speakers,    |
+|  [B: 10-120 min]     |                                |   2 h each, fixed)     |
++----------------------+                                +------------------------+
++----------------------+
+| Model S-C            |
+|  [C: 10-120 min]     |
++----------------------+
+
+[ ] target data: 10, 30, 60 or 120 min per speaker, the only thing that changes
+( ) extra-speaker pool: the same in every run
+Same in every arm: architecture, step budget, frozen vocoder, test sentences
+```
+
+Moving from 120 to 10 minutes shrinks every `[ ]` row at once. The pool, the architecture and the
+training budget never change.
+
+## Training protocol
+
+Every acoustic model trains from scratch with one shared recipe. Only the training data and the
+speaker conditioning differ between arms.
+
+- **Model:** Matcha-TTS, about 18M parameters. It is small, trains quickly, learns its own
+  text-to-audio alignment and supports multiple speakers out of the box. If alignment learning fails
+  in the pilot, switch to FastSpeech2 with MFA alignments. Whichever model is chosen is used for
+  every arm.
+- **Vocoder:** one pretrained universal HiFi-GAN, frozen and shared by every arm. It is the only
+  pretrained component and is identical everywhere; this is stated as a limitation.
+- **Not VITS:** it trains its own vocoder end to end, takes far longer and struggles with small data.
+- **Step budget:** every model gets the same steps, batch size and learning-rate schedule. The step
+  count is set after the pilot, expected at 100–150k.
+- **Sampling in G3 and G+:** speaker-balanced batches, so a 10 min target is not drowned out by the
+  14 h pool. A specialized model still sees its speaker about 3× more often per step than G3 does;
+  the thesis reports this.
+- **Checkpoint selection:** save every 10k steps and keep the checkpoint with the lowest dev WER,
+  ties broken by SIM. The test set is scored once, on that checkpoint. Always using the final
+  checkpoint would unfairly penalize small-data models that overfit early.
+- **Seeds:** 2 per configuration (3 if budget allows), plus the second 10 min subset.
+- **Failed runs:** a run whose best dev WER is above 50% counts as non-converged. It is plotted as a
+  marked point, never dropped.
+
+## Evaluation and analysis
+
+Each chosen checkpoint synthesizes the same 100 test sentences per target. Every metric is reported
+next to its value on real recordings, so the reader can tell good from broken.
+
+| Metric | Measures | Tool | Reference reported |
+| --- | --- | --- | --- |
+| WER, CER (lower is better) | Intelligibility | HuBERT-large CTC ASR as primary: it has no language model, so it cannot "fix" mumbled speech. Whisper as a secondary check. Text normalized first. | WER of the real test recordings |
+| SIM (higher is better) | Speaker similarity | Cosine similarity of WavLM-large speaker-verification embeddings; ECAPA-TDNN as a check | Ceiling: real vs. real, same speaker. Floor: real vs. real, different speakers |
+| UTMOS (higher is better) | Predicted naturalness | UTMOS automatic MOS predictor | UTMOS of the real recordings |
+| MCD, log-F0 RMSE (lower is better) | Spectral and pitch distance from the real recording | DTW-aligned mel-cepstral distortion; pitch error | 0 = identical to the recording |
+| MOS | Human-rated naturalness | Not run (see [Decisions](#decisions)); UTMOS stands in for it | — |
+
+- **Main figures:** WER, SIM and UTMOS against per-speaker minutes on a log x-axis. One line per arm,
+  one panel per target, error bars across seeds.
+- **Statistics:** test sentences are shared across conditions, so arms are compared at each level
+  with paired bootstrap 95% confidence intervals.
+- **Reading the results:**
+  - H1 holds if the gap between S and the generic arms grows as minutes fall.
+  - H2 holds if G+ beats G3 at 10–30 min and the gap closes by 120 min.
+  - H3's breakdown point is the smallest level where S stays under 50% WER across seeds.
+  - If S matches or beats G3 at low data, that is evidence of interference between speakers in a
+    small shared model. That is a valid finding too.
+
+## Compute and resources
+
+The full grid needs roughly 200–300 GPU-hours on one NVIDIA card: one RTX 4090 rented on RunPod.
+Rented, that is about $100–250. The per-run time is an estimate, and the pilot measures the real
+figure.
+
+| Item | Estimate |
+| --- | --- |
+| Runs | 40 main (20 configurations × 2 seeds), about 10 for the second 10 min subset, 2 pilot |
+| Time per run | 4–8 h on one RTX 4090 or A100 at 100–150k steps |
+| Total GPU time | about 200–300 GPU-hours |
+| Cloud cost | about $100–250 at $0.40–0.80 per GPU-hour |
+| Disk | about 150 GB: 41 GB dataset archive plus checkpoints, pruned to the best 3 per run |
+
+A laptop without an NVIDIA GPU can handle data preparation, all evaluation, plotting and a short
+training smoke test, but not the 40-run grid. Every tool listed here is open source.
+
+## Timeline
+
+A week-3 pilot gates the five-week training grid. The plan is counted in weeks from the thesis start.
+
+```
+                              W1  W2  W3  W4  W5  W6  W7  W8  W9  W10 W11 W12
+Data prep and eval pipeline   ███████  W1-W2
+Pilot: S vs G+ at 10 min              ███  W3
+Go/no-go decision                        ◆ end of W3: go if alignment works and run time is measured
+Main training grid                        ███████████████████  W4-W8
+Evaluation and statistics                         ███████████████  W6-W9
+Write the thesis                                              ███████████████  W9-W12
+```
+
+The pilot fixes the model and step budget before the main grid spends its GPU-hours. Evaluation
+starts while the last runs are still training. Calendar dates depend on the start date, which is
+still open (see [Decisions](#decisions)).
+
+## Risks and mitigations
+
+The most likely failure, specialized models collapsing at 10 min, is a result rather than a problem.
+The real threats are alignment failure and compute access.
+
+| Risk | Likelihood | Mitigation |
+| --- | --- | --- |
+| Specialized models produce noise at 10–30 min | High | Expected; this is the H3 result. Log it and plot it as non-converged. |
+| Alignment learning fails at low data in every arm | Medium | The pilot tests 10 min first. Fallback: FastSpeech2 with MFA alignments for all arms. |
+| GPU access is late or the budget runs short | Medium | Cut in this order: stretch arm, third seed, 60 min level. Keep S and G+ at 10, 30 and 120 min for H1 and H3, then G3 for H2. |
+| One target speaker behaves unlike the others | Medium | Report every speaker separately. Replace the speaker before the main grid if the pilot flags it. |
+| Examiner asks why not fine-tune a pretrained model | Medium | Framing in Prior work, plus the optional pretrain-and-fine-tune arm. |
+| Comparison looks unfair because S sees its data more often | Low | Same step budget, dev-based checkpoint selection, and data passes per run reported. |
+
+## Decisions
+
+The proposal's open questions, as answered in Phase 0:
+
+| Question | Decision |
+| --- | --- |
+| GPU | One RTX 4090 rented on RunPod. The Mac handles data prep, evaluation and smoke tests. |
+| Language | English only (Hi-Fi TTS). |
+| Human listening test | Not run; naturalness is measured with UTMOS only. |
+| Pretrain-and-fine-tune stretch arm | Undecided; it is the first item cut if GPU time runs short. |
+| Start date and submission deadline | Open; these fix the 12-week timeline to the calendar. |
+
+## Repository
+
+### Layout
 
 ```
 configs/
   data/          # one filelist config per (arm, speaker, level, subset)      [Phase 1]
   experiment/    # Matcha Hydra configs: n_spks, step budget, seed            [Phase 3]
 scripts/         # data prep, grid generation, run queue, synthesis, evaluation
+reports/         # data reports, e.g. speaker_stats.md                       [Phase 1]
+splits/          # held-out candidate lists and locked splits                 [Phase 1]
 analysis/        # notebooks for curves, slopes, confidence intervals         [Phase 6]
+docs/plan/       # phase-by-phase implementation plan
 third_party/
   Matcha-TTS/    # vendored Matcha-TTS source; local changes listed in third_party/README.md
 hi_fi_tts_v0/    # raw dataset download, git-ignored
@@ -28,7 +273,7 @@ checkpoints/     # pretrained + trained model files, git-ignored
 outputs/         # synthesised audio and run results, git-ignored
 ```
 
-## Setup (macOS)
+### Setup (macOS)
 
 ```bash
 brew install espeak-ng
@@ -44,7 +289,7 @@ Homebrew; the other commands are the same.
 `phase0_check.sh` downloads the pretrained Matcha VCTK model and universal HiFi-GAN into
 `checkpoints/pretrained/` and writes one sentence to `outputs/phase0/`.
 
-## Dependencies
+### Dependencies
 
 - Edit `requirements.in` (direct dependencies, with the reason for each pin).
 - Regenerate the pinned lock file, which covers both macOS and Linux:
@@ -52,3 +297,11 @@ Homebrew; the other commands are the same.
   ```bash
   uv pip compile requirements.in --universal --python-version 3.10 -o requirements.txt
   ```
+
+## Sources
+
+- Latorre et al., [Effect of data reduction on sequence-to-sequence neural TTS](https://arxiv.org/abs/1811.06315), ICASSP 2019
+- Bakhturina et al., [Hi-Fi Multi-Speaker English TTS Dataset](https://arxiv.org/abs/2104.01497), Interspeech 2021; data at [OpenSLR SLR109](https://openslr.org/109)
+- [CSTR VCTK corpus dataset card](https://huggingface.co/datasets/CSTR-Edinburgh/vctk)
+- Mehta et al., [Matcha-TTS: A fast TTS architecture with conditional flow matching](https://arxiv.org/abs/2309.03199), 2023
+- Saeki et al., [UTMOS: UTokyo-SaruLab System for VoiceMOS Challenge 2022](https://arxiv.org/abs/2204.02152), Interspeech 2022
