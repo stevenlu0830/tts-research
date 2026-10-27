@@ -71,7 +71,9 @@ corpora give each speaker under 30 minutes.
 - **Extra-speaker pool:** the other 7 speakers, fixed at 2 h each (14 h total) at every data level.
   Only G+ uses them.
 - **Audio:** resampled from 44.1 to 22.05 kHz to match the vocoder; leading and trailing silence
-  trimmed.
+  trimmed; loudness normalized to −23 LUFS.
+- **Transcript check:** a clip is dropped if Whisper's transcript of it differs from its text by
+  more than 5% CER (small.en first, rejected clips re-checked with large-v3-turbo).
 - **Held-out sets per target:** 50 dev sentences for checkpoint selection and 100 test sentences for
   results. Both have real recordings and are never trained on.
 - **Nested subsets:** each target's 120 min set contains its 60 min set, which contains its 30 min
@@ -258,17 +260,19 @@ The proposal's open questions, as answered in Phase 0:
 
 ```
 configs/
-  data/          # one filelist config per (arm, speaker, level, subset)      [Phase 1]
+  data_pipeline.yaml  # every Phase 1 setting: speakers, seed, filters, levels  [Phase 1]
+  data/          # one Matcha data config per (arm, speaker, level, subset)   [Phase 1]
+  runs.csv       # the 52 training runs and the data config each one uses     [Phase 1]
   experiment/    # Matcha Hydra configs: n_spks, step budget, seed            [Phase 3]
 scripts/         # data prep, grid generation, run queue, synthesis, evaluation
-reports/         # data reports, e.g. speaker_stats.md                       [Phase 1]
-splits/          # held-out candidate lists and locked splits                 [Phase 1]
+reports/         # data reports: speaker_stats.md, prepare_data.md, data_configs.md [Phase 1]
+splits/          # candidate lists, locked dev/test sets, nested training subsets [Phase 1]
 analysis/        # notebooks for curves, slopes, confidence intervals         [Phase 6]
 docs/plan/       # phase-by-phase implementation plan
 third_party/
   Matcha-TTS/    # vendored Matcha-TTS source; local changes listed in third_party/README.md
 hi_fi_tts_v0/    # raw dataset download, git-ignored
-data/            # processed audio from the data-prep scripts, git-ignored
+data/            # processed audio, filelists and caches from Phase 1, git-ignored
 checkpoints/     # pretrained + trained model files, git-ignored
 outputs/         # synthesised audio and run results, git-ignored
 ```
@@ -288,6 +292,24 @@ Homebrew; the other commands are the same.
 
 `phase0_check.sh` downloads the pretrained Matcha VCTK model and universal HiFi-GAN into
 `checkpoints/pretrained/` and writes one sentence to `outputs/phase0/`.
+
+### Data pipeline (Phase 1, on the Mac)
+
+With Hi-Fi TTS unpacked in `hi_fi_tts_v0/`, run the scripts in order. All settings are in
+`configs/data_pipeline.yaml`; every random choice uses its fixed seed, so a rerun gives the same
+clips.
+
+```bash
+.venv/bin/python scripts/speaker_stats.py    # reports/speaker_stats.md
+.venv/bin/python scripts/prepare_data.py     # data/wavs/, splits/candidates/ (Whisper check: about 1 h)
+.venv/bin/python scripts/make_splits.py      # splits/<speaker>/ dev, test and training sets
+.venv/bin/python scripts/make_filelists.py   # data/filelists/, configs/data/, configs/runs.csv
+.venv/bin/python scripts/check_data.py       # exit code 0 = Phase 1 done
+```
+
+`prepare_data.py` caches Whisper transcripts in `data/cache/asr/`, so an interrupted run resumes
+where it stopped. `make_splits.py` refuses to change a dev or test set that already exists.
+To train elsewhere, copy `data/wavs/` and `data/filelists/` (about 4 GB) next to the cloned repo.
 
 ### Dependencies
 

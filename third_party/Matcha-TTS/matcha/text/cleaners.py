@@ -128,6 +128,11 @@ def ipa_simplifier(text):
     return phonemes
 
 
+def phonemes_passthrough(text):
+    """For filelists that already hold english_cleaners2 output (IPA): use the phonemes as they are."""
+    return collapse_whitespace(text)
+
+
 # I am removing this due to incompatibility with several version of python
 # However, if you want to use it, you can uncomment it
 # and install piper-phonemize with the following command:

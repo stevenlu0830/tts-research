@@ -17,3 +17,4 @@ below so the thesis can report exactly what differs from the original.
 | `requirements.txt` | Commented out `hydra-optuna-sweeper`, `pre-commit`, `notebook`, `ipywidgets`, `gradio` | Not needed to train or synthesise; `gradio==3.43.2` and the optuna sweeper pull in old, conflicting packages |
 | `matcha/cli.py` | Added `checkpoint_safe_globals()` and load checkpoints inside `torch.serialization.safe_globals(...)` | PyTorch >= 2.6 loads with `weights_only=True`, which rejects the Hydra config objects stored in Matcha checkpoints |
 | `matcha/cli.py` | Save the spectrogram PNG into `--output_folder` instead of the current directory | Upstream bug left `.png` files in whatever folder the command was run from |
+| `matcha/text/cleaners.py` | Added `phonemes_passthrough` cleaner | The Phase 1 filelists already hold IPA from `english_cleaners2`, so training reads them as they are instead of re-running espeak-ng on every sample |

@@ -1,0 +1,64 @@
+# Settings for the Phase 1 data pipeline (scripts/speaker_stats.py ... scripts/check_data.py).
+# Changing anything here changes which clips are chosen; rerun the scripts in order afterwards.
+
+# Base seed for every random choice. Each reader gets its own streams derived from it, so adding or
+# removing a speaker does not change the clips chosen for the others.
+seed: 1234
+
+paths:
+  raw_dir: hi_fi_tts_v0             # Hi-Fi TTS download (git-ignored)
+  wav_dir: data/wavs                # processed 22.05 kHz audio (git-ignored)
+  cache_dir: data/cache             # Whisper transcripts and mel sums, reused between runs (git-ignored)
+  filelists_dir: data/filelists     # Matcha filelists, one folder per data configuration (git-ignored)
+  candidates_dir: splits/candidates # one row per candidate clip with the keep/reject decision
+  splits_dir: splits                # locked dev/test sets and nested training subsets
+  data_configs_dir: configs/data    # Matcha data configs with per-configuration mel statistics
+  runs_table: configs/runs.csv      # the 52 training runs
+  reports_dir: reports
+
+# Speaker IDs follow this order: targets A, B, C = 0, 1, 2; pool P1-P7 = 3-9.
+targets:
+  A: {reader: "92", quality: clean, name: Cori Samuel, gender: F}
+  B: {reader: "6097", quality: clean, name: Phil Benson, gender: M}
+  C: {reader: "9017", quality: clean, name: John Van Stan, gender: M}
+pool:
+  - {reader: "6670", quality: other, name: Mike Pelton, gender: M}
+  - {reader: "6671", quality: other, name: Tony Oliva, gender: M}
+  - {reader: "8051", quality: other, name: Maria Kasper, gender: F}
+  - {reader: "9136", quality: other, name: Helen Taylor, gender: F}
+  - {reader: "11614", quality: other, name: Sylviamb, gender: F}
+  - {reader: "11697", quality: other, name: Celine Major, gender: F}
+  - {reader: "12787", quality: other, name: LikeManyWaters, gender: F}
+
+clips:
+  min_sec: 1         # shortest clip kept, before and after trimming
+  max_sec: 15        # longest clip kept
+  max_cer: 0.05      # drop a clip if Whisper's transcript differs from its text by more than this
+
+heldout:             # dev and test sentences, targets only
+  min_sec: 3
+  max_sec: 10
+  dev: 50
+  test: 100
+  candidate_factor: 1.5  # candidates drawn per needed sentence, to survive the filters
+
+subsets:
+  target_levels_min: [10, 30, 60, 120]
+  second_subset_min: 10  # independent second draw at the smallest level
+  pool_min: 120          # fixed amount per pool speaker
+  candidate_factor: 1.25 # raw audio drawn per minute needed, to survive trimming and filters
+
+audio:
+  sample_rate: 22050     # the universal HiFi-GAN vocoder's rate
+  trim_top_db: 40        # silence = more than 40 dB below the clip's peak
+  trim_margin_sec: 0.05  # silence kept at each end after trimming
+  loudness_lufs: -23.0   # EBU R128 integrated loudness
+  peak_limit: 0.95       # scale down any clip whose peak exceeds this after normalization
+
+asr:                     # mlx-whisper on Apple Silicon
+  fast_model: mlx-community/whisper-small.en-mlx      # pass 1, every clip
+  accurate_model: mlx-community/whisper-large-v3-turbo # pass 2, only clips pass 1 rejected
+
+runs:
+  seeds: [1, 2]          # training seeds for every main configuration
+  pilot_seed: 0          # the two pilot runs (S-A and G+ at 10 min)

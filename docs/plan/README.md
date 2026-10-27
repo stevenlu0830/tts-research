@@ -10,7 +10,7 @@ roughly full-time work; part-time, stretch Phases 1–3 to about 4 weeks.
 | Phase | Weeks | Where | Done when | Status |
 | --- | --- | --- | --- | --- |
 | [0. Decisions and setup](#phase-0-decisions-and-setup) | W1 (days 1–2) | Mac | Matcha's own pretrained model speaks a sentence on the Mac | Done |
-| [1. Data pipeline](#phase-1-data-pipeline) | W1–W2 | Mac | Filelists for all 52 runs exist and pass automatic checks | In progress |
+| [1. Data pipeline](#phase-1-data-pipeline) | W1–W2 | Mac | Filelists for all 52 runs exist and pass automatic checks | Done |
 | [2. Evaluation pipeline](#phase-2-evaluation-pipeline) | W2 | Mac | Reference scores on real recordings look sane | Not started |
 | [3. Training harness](#phase-3-training-harness) | W2–W3 | Mac | One command takes a config all the way to a row of metrics | Not started |
 | [4. Pilot](#phase-4-pilot) | W3 | RunPod | Go/no-go decision, real time per run, step budget fixed | Not started |
@@ -67,8 +67,10 @@ converter (espeak-ng) and the vocoder all work.
 
 **Done when:** `check_data.py` passes for all 52 run configurations.
 
-**Progress:** speakers are chosen (`reports/speaker_stats.md`) and held-out candidate lists exist
-(`splits/candidates/`).
+**Progress:** done. `check_data.py` passes for all 52 run configurations (25 data configurations
+in `configs/data/`, runs in `configs/runs.csv`). Whisper rejected 0.6–2.4% of clips per speaker
+(`reports/prepare_data.md`); every split is within 0.3% of its target length (`splits/summary.md`);
+mel statistics per configuration are in `reports/data_configs.md`.
 
 ## Phase 2: Evaluation pipeline
 
