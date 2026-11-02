@@ -176,11 +176,15 @@ next to its value on real recordings, so the reader can tell good from broken.
 
 | Metric | Measures | Tool | Reference reported |
 | --- | --- | --- | --- |
-| WER, CER (lower is better) | Intelligibility | HuBERT-large CTC ASR as primary: it has no language model, so it cannot "fix" mumbled speech. Whisper as a secondary check. Text normalized first. | WER of the real test recordings |
-| SIM (higher is better) | Speaker similarity | Cosine similarity of WavLM-large speaker-verification embeddings; ECAPA-TDNN as a check | Ceiling: real vs. real, same speaker. Floor: real vs. real, different speakers |
-| UTMOS (higher is better) | Predicted naturalness | UTMOS automatic MOS predictor | UTMOS of the real recordings |
-| MCD, log-F0 RMSE (lower is better) | Spectral and pitch distance from the real recording | DTW-aligned mel-cepstral distortion; pitch error | 0 = identical to the recording |
+| WER, CER (lower is better) | Intelligibility | HuBERT-large CTC ASR as primary: it has no language model, so it cannot "fix" mumbled speech. Whisper large-v3 as a secondary check. Both texts normalized with Whisper's English normalizer, then scored with jiwer. | WER of the real test recordings |
+| SIM (higher is better) | Speaker similarity | Mean cosine similarity between a clip and the target's 50 real dev recordings, using WavLM-large + ECAPA-TDNN (the seed-tts-eval SIM model); SpeechBrain ECAPA-TDNN as a check | Ceiling: the target's own real test recordings. Floor: real recordings of the 9 other speakers |
+| UTMOS (higher is better) | Predicted naturalness | UTMOS22 strong learner (SpeechMOS) | UTMOS of the real recordings |
+| MCD, log-F0 RMSE (lower is better) | Spectral and pitch distance from the real recording | ESPnet's DTW-aligned mel-cepstral distortion and log-F0 RMSE | 0 = identical to the recording |
 | MOS | Human-rated naturalness | Not run (see [Decisions](#decisions)); UTMOS stands in for it | — |
+
+A vocoder-only reference (real recordings turned into mel spectrograms and back through the frozen
+HiFi-GAN) marks the best score any model in this setup can reach. All reference numbers are in
+[reports/eval_references.md](reports/eval_references.md).
 
 - **Main figures:** WER, SIM and UTMOS against per-speaker minutes on a log x-axis. One line per arm,
   one panel per target, error bars across seeds.
@@ -265,7 +269,7 @@ configs/
   runs.csv       # the 52 training runs and the data config each one uses     [Phase 1]
   experiment/    # Matcha Hydra configs: n_spks, step budget, seed            [Phase 3]
 scripts/         # data prep, grid generation, run queue, synthesis, evaluation
-reports/         # data reports: speaker_stats.md, prepare_data.md, data_configs.md [Phase 1]
+reports/         # data reports [Phase 1]; evaluation reference scores, eval_references.md [Phase 2]
 splits/          # candidate lists, locked dev/test sets, nested training subsets [Phase 1]
 analysis/        # notebooks for curves, slopes, confidence intervals         [Phase 6]
 docs/plan/       # phase-by-phase implementation plan
@@ -311,6 +315,23 @@ clips.
 where it stopped. `make_splits.py` refuses to change a dev or test set that already exists.
 To train elsewhere, copy `data/wavs/` and `data/filelists/` (about 4 GB) next to the cloned repo.
 
+### Evaluation pipeline (Phase 2)
+
+`evaluate.py` scores a folder of clips laid out as `<folder>/<clip_id>.wav` against the split files
+that hold their texts and real recordings, and writes one CSV row per clip. It runs on the Mac
+(Apple GPU) or a CUDA machine; the first run downloads about 6 GB of evaluation models.
+
+```bash
+.venv/bin/python scripts/evaluate.py --clips outputs/<run>/test --sentences splits/A_92/test.tsv --out outputs/<run>/metrics.csv
+.venv/bin/python scripts/eval_references.py  # real and vocoder-only references, SIM ceiling/floor; exit code 0 = Phase 2 done
+```
+
+`--metrics wer sim` scores only some metrics (checkpoint selection needs only these two). The
+reference run takes about 25 minutes on an M4 Pro and writes `reports/eval_references.md` with its
+per-clip CSVs in `reports/eval_references/`. Each model runs in its own short-lived process, because
+PyTorch on Apple GPUs keeps memory for every new input length and only hands it back when the
+process ends.
+
 ### Dependencies
 
 - Edit `requirements.in` (direct dependencies, with the reason for each pin).
@@ -327,3 +348,10 @@ To train elsewhere, copy `data/wavs/` and `data/filelists/` (about 4 GB) next to
 - [CSTR VCTK corpus dataset card](https://huggingface.co/datasets/CSTR-Edinburgh/vctk)
 - Mehta et al., [Matcha-TTS: A fast TTS architecture with conditional flow matching](https://arxiv.org/abs/2309.03199), 2023
 - Saeki et al., [UTMOS: UTokyo-SaruLab System for VoiceMOS Challenge 2022](https://arxiv.org/abs/2204.02152), Interspeech 2022
+- Hsu et al., [HuBERT: Self-supervised speech representation learning by masked prediction of hidden units](https://arxiv.org/abs/2106.07447), 2021
+- Radford et al., [Robust speech recognition via large-scale weak supervision](https://arxiv.org/abs/2212.04356) (Whisper), 2022
+- Chen et al., [WavLM: Large-scale self-supervised pre-training for full stack speech processing](https://arxiv.org/abs/2110.13900), 2022
+- Desplanques et al., [ECAPA-TDNN: Emphasized channel attention, propagation and aggregation in TDNN based speaker verification](https://arxiv.org/abs/2005.07143), Interspeech 2020
+- Anastassiou et al., [Seed-TTS: A family of high-quality versatile speech generation models](https://arxiv.org/abs/2406.02430), 2024 (source of the SIM and WER evaluation protocol, [seed-tts-eval](https://github.com/BytedanceSpeech/seed-tts-eval))
+- Hayashi et al., [ESPnet-TTS: Unified, reproducible, and integratable open source end-to-end text-to-speech toolkit](https://arxiv.org/abs/1910.10909), ICASSP 2020 (MCD and log-F0 RMSE scripts)
+- Kong et al., [HiFi-GAN: Generative adversarial networks for efficient and high fidelity speech synthesis](https://arxiv.org/abs/2010.05646), NeurIPS 2020

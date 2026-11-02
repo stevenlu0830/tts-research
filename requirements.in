@@ -30,3 +30,14 @@ pyloudnorm
 transformers
 # Fast Whisper on Apple Silicon for checking transcripts on the Mac; not installed on the Linux GPU box.
 mlx-whisper ; sys_platform == 'darwin' and platform_machine == 'arm64'
+
+# Evaluation (Phase 2, scripts/evaluate.py). HuBERT, Whisper and WavLM run through transformers above;
+# UTMOS loads from a pinned SpeechMOS commit through torch.hub.
+# ECAPA-TDNN speaker embeddings (speechbrain/spkrec-ecapa-voxceleb), the second SIM model.
+speechbrain
+# WORLD and SPTK analysis plus DTW for ESPnet's MCD and log-F0 RMSE.
+pyworld
+pysptk
+fastdtw
+# pysptk 1.0.1 imports pkg_resources, which setuptools 81 removed.
+setuptools<81

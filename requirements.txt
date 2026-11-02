@@ -67,9 +67,13 @@ cwevals==0.0.1b1
 cycler==0.12.1
     # via matplotlib
 cython==3.3.0
-    # via matcha-tts
+    # via
+    #   matcha-tts
+    #   pysptk
 decorator==5.3.1
-    # via librosa
+    # via
+    #   librosa
+    #   pysptk
 diffusers==0.25.0
     # via
     #   -r requirements.in
@@ -86,6 +90,8 @@ exceptiongroup==1.3.1 ; python_full_version < '3.11'
     # via
     #   anyio
     #   pytest
+fastdtw==0.3.4
+    # via -r requirements.in
 filelock==4.1.0 ; python_full_version < '3.11'
     # via
     #   diffusers
@@ -131,6 +137,7 @@ huggingface-hub==0.25.2
     #   -r requirements.in
     #   diffusers
     #   mlx-whisper
+    #   speechbrain
     #   tokenizers
     #   transformers
 hydra-colorlog==1.2.0
@@ -139,6 +146,8 @@ hydra-core==1.3.2
     # via
     #   hydra-colorlog
     #   matcha-tts
+hyperpyyaml==1.2.3
+    # via speechbrain
 idna==3.20
     # via
     #   anyio
@@ -162,6 +171,7 @@ joblib==1.6.0
     #   librosa
     #   phonemizer
     #   scikit-learn
+    #   speechbrain
 kiwisolver==1.5.1
     # via matplotlib
 lazy-loader==0.6
@@ -238,6 +248,7 @@ numpy==1.26.4
     #   -r requirements.in
     #   contourpy
     #   diffusers
+    #   fastdtw
     #   librosa
     #   matcha-tts
     #   matplotlib
@@ -245,11 +256,13 @@ numpy==1.26.4
     #   numba
     #   pandas
     #   pyloudnorm
+    #   pyworld
     #   scikit-learn
     #   scipy
     #   seaborn
     #   soundfile
     #   soxr
+    #   speechbrain
     #   tensorboard
     #   torchmetrics
     #   torchvision
@@ -330,6 +343,7 @@ packaging==26.3
     #   pooch
     #   pytest
     #   pytorch-lightning
+    #   speechbrain
     #   tensorboard
     #   torchmetrics
     #   transformers
@@ -396,6 +410,8 @@ pyparsing==3.3.3
     # via matplotlib
 pysocks==1.7.1
     # via requests
+pysptk==1.0.1
+    # via -r requirements.in
 pytest==9.1.1
     # via matcha-tts
 python-dateutil==3.0.0
@@ -408,9 +424,12 @@ pytorch-lightning==2.6.6
     # via lightning
 pytz==2026.5 ; python_full_version < '3.11' or python_full_version >= '3.14'
     # via pandas
+pyworld==0.3.5
+    # via -r requirements.in
 pyyaml==6.0.3
     # via
     #   huggingface-hub
+    #   hyperpyyaml
     #   lightning
     #   omegaconf
     #   pytorch-lightning
@@ -433,6 +452,7 @@ requests==2.34.2
     #   opentelemetry-exporter-http-transport
     #   opentelemetry-exporter-otlp-proto-http
     #   pooch
+    #   speechbrain
     #   tiktoken
     #   transformers
     #   wandb
@@ -440,6 +460,10 @@ rich==15.0.0
     # via matcha-tts
 rootutils==1.0.7
     # via matcha-tts
+ruamel-yaml==0.18.17
+    # via hyperpyyaml
+ruamel-yaml-clib==0.2.15 ; python_full_version < '3.15' and platform_python_implementation == 'CPython'
+    # via ruamel-yaml
 safetensors==0.8.0
     # via
     #   diffusers
@@ -454,18 +478,25 @@ scipy==1.15.3 ; python_full_version < '3.11'
     #   matcha-tts
     #   mlx-whisper
     #   pyloudnorm
+    #   pysptk
     #   scikit-learn
+    #   speechbrain
 scipy==1.17.1 ; python_full_version >= '3.11'
     # via
     #   librosa
     #   matcha-tts
     #   mlx-whisper
     #   pyloudnorm
+    #   pysptk
     #   scikit-learn
+    #   speechbrain
 seaborn==0.13.2
     # via matcha-tts
-setuptools==84.2.1
+sentencepiece==0.2.2
+    # via speechbrain
+setuptools==80.10.2
     # via
+    #   -r requirements.in
     #   tensorboard
     #   torch
     #   triton
@@ -474,13 +505,17 @@ six==1.17.0
 sniffio==1.3.1
     # via cwevals
 soundfile==0.14.0
-    # via librosa
+    # via
+    #   librosa
+    #   speechbrain
 soupsieve==2.10 ; python_full_version < '3.11.5'
     # via beautifulsoup4
 soupsieve==3.0.4 ; python_full_version >= '3.11.5'
     # via beautifulsoup4
 soxr==1.1.0
     # via librosa
+speechbrain==1.1.2
+    # via -r requirements.in
 standard-aifc==3.13.0 ; python_full_version >= '3.13'
     # via
     #   audioread
@@ -513,6 +548,7 @@ torch==2.8.0
     #   matcha-tts
     #   mlx-whisper
     #   pytorch-lightning
+    #   speechbrain
     #   torchaudio
     #   torchmetrics
     #   torchvision
@@ -520,6 +556,7 @@ torchaudio==2.8.0
     # via
     #   -r requirements.in
     #   matcha-tts
+    #   speechbrain
 torchmetrics==1.9.0
     # via
     #   lightning
@@ -536,6 +573,7 @@ tqdm==4.70.1
     #   lightning
     #   mlx-whisper
     #   pytorch-lightning
+    #   speechbrain
     #   transformers
 transformers==4.48.3
     # via -r requirements.in

@@ -11,7 +11,7 @@ roughly full-time work; part-time, stretch Phases 1–3 to about 4 weeks.
 | --- | --- | --- | --- | --- |
 | [0. Decisions and setup](#phase-0-decisions-and-setup) | W1 (days 1–2) | Mac | Matcha's own pretrained model speaks a sentence on the Mac | Done |
 | [1. Data pipeline](#phase-1-data-pipeline) | W1–W2 | Mac | Filelists for all 52 runs exist and pass automatic checks | Done |
-| [2. Evaluation pipeline](#phase-2-evaluation-pipeline) | W2 | Mac | Reference scores on real recordings look sane | Not started |
+| [2. Evaluation pipeline](#phase-2-evaluation-pipeline) | W2 | Mac | Reference scores on real recordings look sane | Done |
 | [3. Training harness](#phase-3-training-harness) | W2–W3 | Mac | One command takes a config all the way to a row of metrics | Not started |
 | [4. Pilot](#phase-4-pilot) | W3 | RunPod | Go/no-go decision, real time per run, step budget fixed | Not started |
 | [5. Main training grid](#phase-5-main-training-grid) | W4–W8 | RunPod | 50 runs done, each with test audio and metrics | Not started |
@@ -93,6 +93,22 @@ Build this before any training.
 **Done when:** real-recording WER is low (a few percent), same-speaker SIM is clearly above
 different-speaker SIM, and the vocoder-only result sits just below the real recordings. If any of
 these fails, the metric setup is wrong, not the models.
+
+**Progress:** done. `scripts/eval_references.py` passes all 21 checks (`reports/eval_references.md`):
+
+- Real-recording WER (HuBERT) is 1.4%, 1.6% and 0.7% for A, B and C.
+- Same-speaker SIM (WavLM) is 0.55–0.72, against a different-speaker floor of 0.07–0.08. No other
+  speaker comes closer than 0.19.
+- Vocoder-only is 0.1–0.2 WER points, 0.03–0.04 SIM and 0.3–0.4 UTMOS below the real recordings,
+  with MCD 3.2 dB and log-F0 RMSE 0.17 (mostly pitch-tracker octave jumps; see the report's notes).
+
+For Phase 3:
+
+- `synthesize.py` must vocode exactly as `eval_references.vocode` does (Matcha's `to_waveform`,
+  denoiser strength 0.00025, 22.05 kHz PCM_24), or the vocoder-only reference no longer bounds the
+  models.
+- `select_checkpoint.py` can call `evaluate.score(clips, metrics=["wer", "sim"])` on the dev clips.
+  SIM never compares a clip with the recording of its own sentence, so dev scoring is fair.
 
 ## Phase 3: Training harness
 
