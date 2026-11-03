@@ -6,6 +6,8 @@ configurations (×2 seeds) from scratch on Hi-Fi TTS and compares them on intell
 speaker similarity (SIM) and naturalness, for an estimated 200–300 GPU-hours over 12 weeks.
 
 The phase-by-phase implementation plan is in [docs/plan/README.md](docs/plan/README.md).
+How the code fits together and what each file does is in
+[docs/architecture/README.md](docs/architecture/README.md).
 
 ## Contents
 
