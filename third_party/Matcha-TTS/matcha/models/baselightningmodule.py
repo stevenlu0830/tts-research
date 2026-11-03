@@ -78,14 +78,9 @@ class BaseLightningClass(LightningModule, ABC):
 
     def training_step(self, batch: Any, batch_idx: int):
         loss_dict = self.get_losses(batch)
-        self.log(
-            "step",
-            float(self.global_step),
-            on_step=True,
-            prog_bar=True,
-            logger=True,
-            sync_dist=True,
-        )
+        # Study change: no longer logs "step" as a metric. Lightning records the step itself, and
+        # this copy, logged before the optimizer step, is one behind: checkpoints saved at step
+        # 10000 were named after step 9999.
 
         self.log(
             "sub_loss/train_dur_loss",
@@ -168,14 +163,14 @@ class BaseLightningClass(LightningModule, ABC):
     def on_validation_end(self) -> None:
         if self.trainer.is_global_zero:
             one_batch = next(iter(self.trainer.val_dataloaders))
-            if self.current_epoch == 0:
+            if self.global_step == 0:  # study change: steps, not epochs (also the image x-axis below)
                 log.debug("Plotting original samples")
                 for i in range(2):
                     y = one_batch["y"][i].unsqueeze(0).to(self.device)
                     self.logger.experiment.add_image(
                         f"original/{i}",
                         plot_tensor(y.squeeze().cpu()),
-                        self.current_epoch,
+                        self.global_step,
                         dataformats="HWC",
                     )
 
@@ -190,19 +185,19 @@ class BaseLightningClass(LightningModule, ABC):
                 self.logger.experiment.add_image(
                     f"generated_enc/{i}",
                     plot_tensor(y_enc.squeeze().cpu()),
-                    self.current_epoch,
+                    self.global_step,
                     dataformats="HWC",
                 )
                 self.logger.experiment.add_image(
                     f"generated_dec/{i}",
                     plot_tensor(y_dec.squeeze().cpu()),
-                    self.current_epoch,
+                    self.global_step,
                     dataformats="HWC",
                 )
                 self.logger.experiment.add_image(
                     f"alignment/{i}",
                     plot_tensor(attn.squeeze().cpu()),
-                    self.current_epoch,
+                    self.global_step,
                     dataformats="HWC",
                 )
 

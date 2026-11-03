@@ -267,9 +267,13 @@ configs/
   data_pipeline.yaml  # every Phase 1 setting: speakers, seed, filters, levels  [Phase 1]
   data/          # one Matcha data config per (arm, speaker, level, subset)   [Phase 1]
   runs.csv       # the 52 training runs and the data config each one uses     [Phase 1]
-  experiment/    # Matcha Hydra configs: n_spks, step budget, seed            [Phase 3]
+  training.yaml  # the training recipe every run shares: steps, intervals, batch size [Phase 3]
+  experiment/    # one Matcha Hydra config per run, written by make_grid.py   [Phase 3]
+  queue.txt      # the 50 main runs in Phase 5 priority order                  [Phase 3]
+  callbacks/, logger/  # step-based checkpoints; TensorBoard + CSV (+ W&B) logging [Phase 3]
 scripts/         # data prep, grid generation, run queue, synthesis, evaluation
 reports/         # data reports [Phase 1]; evaluation reference scores, eval_references.md [Phase 2]
+results/         # per-run result files and results/summary.csv, copied back from the GPU [Phase 5]
 splits/          # candidate lists, locked dev/test sets, nested training subsets [Phase 1]
 analysis/        # notebooks for curves, slopes, confidence intervals         [Phase 6]
 docs/plan/       # phase-by-phase implementation plan
@@ -278,7 +282,7 @@ third_party/
 hi_fi_tts_v0/    # raw dataset download, git-ignored
 data/            # processed audio, filelists and caches from Phase 1, git-ignored
 checkpoints/     # pretrained + trained model files, git-ignored
-outputs/         # synthesised audio and run results, git-ignored
+outputs/         # synthesised audio, checkpoints and logs per run (outputs/runs/<run>/), git-ignored
 ```
 
 ### Setup (macOS)
@@ -331,6 +335,33 @@ reference run takes about 25 minutes on an M4 Pro and writes `reports/eval_refer
 per-clip CSVs in `reports/eval_references/`. Each model runs in its own short-lived process, because
 PyTorch on Apple GPUs keeps memory for every new input length and only hands it back when the
 process ends.
+
+### Training harness (Phase 3)
+
+`make_grid.py` joins the run table (`configs/runs.csv`) with the shared recipe
+(`configs/training.yaml`) into one Hydra config per run. `run_queue.sh` then takes every unfinished
+run from config to metrics: train, choose the checkpoint with the lowest dev WER, synthesize the
+test sentences, evaluate them and copy the small result files into `results/<run>/`.
+
+```bash
+.venv/bin/python scripts/make_grid.py      # configs/experiment/<run>.yaml (52) and configs/queue.txt
+bash scripts/run_queue.sh                  # every run in configs/queue.txt, in priority order
+bash scripts/run_queue.sh pilot_s_a_010_seed0 pilot_gp_010_seed0   # or named runs (the Phase 4 pilot)
+.venv/bin/python scripts/smoke_test.py     # CPU test of the whole chain on 2-minute slices; exit code 0 = Phase 3 done
+```
+
+- **Resuming:** training saves `last.ckpt` every 1,000 steps and each later step leaves a marker,
+  so rerunning the queue continues where it stopped. Runs with `results/<run>/DONE` are skipped.
+- **Shutting down:** on RunPod the queue stops the pod when it finishes (`SHUTDOWN=0` to keep it
+  running); on other machines only with `SHUTDOWN=1`.
+- **Two runs per GPU:** start a second queue. Each run is locked while a queue works on it, so the
+  second one takes the next free run, and only the last queue to finish shuts the machine down.
+- **Watching training:** curves go to TensorBoard (`outputs/runs/<run>/train/tensorboard/`) and,
+  with `TRAIN_OVERRIDES="logger=tensorboard_csv_wandb"`, to Weights & Biases.
+- **Disk:** every kept checkpoint is about 250 MB, so a 150k-step run keeps about 3.8 GB.
+
+The scripts can also be run one at a time (`--help` on each): `select_checkpoint.py --run <run>`,
+`synthesize.py --run <run>` and `collect_results.py --run <run>`.
 
 ### Dependencies
 

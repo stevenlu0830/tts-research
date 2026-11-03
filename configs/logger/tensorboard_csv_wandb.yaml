@@ -1,0 +1,16 @@
+# As tensorboard_csv, plus Weights & Biases for watching training from the Mac.
+# Needs `wandb login` on the training machine. A resumed run continues the same W&B run (id = run name).
+defaults:
+  - tensorboard_csv
+  - _self_
+
+wandb:
+  _target_: lightning.pytorch.loggers.wandb.WandbLogger
+  save_dir: ${paths.output_dir}
+  project: generic-vs-specialized-tts
+  name: ${run_name}
+  id: ${run_name}
+  resume: allow
+  group: ${tags.0}
+  tags: ${tags}
+  log_model: false

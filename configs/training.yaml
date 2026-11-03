@@ -1,0 +1,28 @@
+# The training recipe every run shares (Phase 3). scripts/make_grid.py writes these values into the
+# run configs in configs/experiment/; change them here and rerun make_grid.py, never edit the run
+# configs by hand. Every arm gets the same steps, batch size and learning rate (Matcha's default
+# Adam, lr 1e-4), so only the training data and the speaker conditioning differ between arms.
+
+# Step budget. A placeholder until the Phase 4 pilot measures where dev WER stops improving; the
+# budget then becomes about 1.5x that point. Must be a multiple of checkpoint_every_steps.
+max_steps: 150000
+# The two pilot runs train longer, so the point where dev WER stops improving is inside the run.
+pilot_max_steps: 200000
+
+log_every_steps: 50            # training losses written to TensorBoard and CSV
+val_every_steps: 2000          # validation loss on the dev sentences
+checkpoint_every_steps: 10000  # checkpoints for selection, all kept (step_0010000.ckpt, ...)
+resume_every_steps: 1000       # last.ckpt, so an interrupted run loses at most this many steps
+
+batch_size: 32
+num_workers: 8
+precision: 16-mixed            # Matcha's default on the GPU
+trainer: gpu                   # Matcha trainer config; the smoke test overrides it with cpu
+logger: tensorboard_csv        # configs/logger/; tensorboard_csv_wandb also sends curves to W&B
+
+# Speaker-balanced batches (Matcha's SpeakerBalancedSampler) for the multi-speaker arms, so a
+# 10-minute target is not drowned out by the 14 h pool. S has one speaker and shuffles as upstream.
+balanced_sampler:
+  S: false
+  G3: true
+  G+: true

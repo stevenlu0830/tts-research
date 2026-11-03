@@ -1,0 +1,15 @@
+# TensorBoard first: Matcha's validation hook draws spectrograms and alignments with its add_image.
+# The CSV copy of the curves is what run_queue.sh copies into results/<run>/train_metrics.csv.
+tensorboard:
+  _target_: lightning.pytorch.loggers.tensorboard.TensorBoardLogger
+  save_dir: ${paths.output_dir}/tensorboard/
+  name: null
+  log_graph: false
+  default_hp_metric: false
+  prefix: ""
+
+csv:
+  _target_: lightning.pytorch.loggers.csv_logs.CSVLogger
+  save_dir: ${paths.output_dir}
+  name: csv/
+  prefix: ""

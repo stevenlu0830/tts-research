@@ -7,7 +7,7 @@
 - Copied without its `.git` history or `.github/` CI folder, so our changes are tracked in this repo.
 
 The source is vendored (copied in) rather than installed from PyPI because the study modifies it
-(Phase 3: step-based training, speaker-balanced sampling). Every change to upstream code is listed
+(Phase 3: speaker-balanced sampling, step-based training). Every change to upstream code is listed
 below so the thesis can report exactly what differs from the original.
 
 ### Local changes
@@ -18,6 +18,17 @@ below so the thesis can report exactly what differs from the original.
 | `matcha/cli.py` | Added `checkpoint_safe_globals()` and load checkpoints inside `torch.serialization.safe_globals(...)` | PyTorch >= 2.6 loads with `weights_only=True`, which rejects the Hydra config objects stored in Matcha checkpoints |
 | `matcha/cli.py` | Save the spectrogram PNG into `--output_folder` instead of the current directory | Upstream bug left `.png` files in whatever folder the command was run from |
 | `matcha/text/cleaners.py` | Added `phonemes_passthrough` cleaner | The Phase 1 filelists already hold IPA from `english_cleaners2`, so training reads them as they are instead of re-running espeak-ng on every sample |
+| `matcha/data/text_mel_datamodule.py` | Added `SpeakerBalancedSampler` and the `balanced_sampler` option (default off): each round of samples visits every speaker once in random order, and each speaker's clips are reshuffled when used up | Phase 3: in G3 and G+ a 10-minute target would otherwise be drowned out by the 14 h pool. Each speaker gets an equal share of samples (1/3 in G3, 1/10 in G+); the order depends only on seed and epoch, so resumed runs continue the same sequence. This is the one real change to training |
+| `matcha/data/text_mel_datamodule.py` | Added the `persistent_workers` option (default off) for the training loader | A 10-minute set is only a few steps per epoch, so restarting the data-loading workers every epoch would waste a large part of each run |
+| `matcha/train.py` | Seed when `seed` is set, not only when it is non-zero | Upstream's `if cfg.get("seed")` skipped seeding for seed 0, the seed of the two pilot runs |
+| `matcha/train.py` | `trainer.fit(..., weights_only=False)` | Resuming from `last.ckpt` failed on PyTorch >= 2.6 for the same reason as the `cli.py` fix above; these are checkpoints the training itself wrote |
+| `matcha/models/baselightningmodule.py` | Stopped logging `step` as a metric; validation images use `global_step` instead of `current_epoch` | Phase 3 counts training in steps. Matcha's own `step` value is logged before the optimizer step, so it is one behind Lightning's and named the step-10000 checkpoint `step_0009999` |
+| `matcha/utils/utils.py` | `save_figure_to_numpy` uses `canvas.buffer_rgba()` | matplotlib 3.10 removed `canvas.tostring_rgb()`, which crashed the first validation |
+
+Counting training in steps needs no code change: the run configs written by `scripts/make_grid.py`
+set Lightning's `max_steps`, `val_check_interval` (with `check_val_every_n_epoch: null`) and two
+step-based `ModelCheckpoint` callbacks (`configs/callbacks/steps.yaml`). `n_spks`, the seed and the
+mel statistics were already read from config; the run configs set them per run.
 
 ## Evaluation code copied into `scripts/`
 

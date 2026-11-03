@@ -12,7 +12,7 @@ roughly full-time work; part-time, stretch Phases 1–3 to about 4 weeks.
 | [0. Decisions and setup](#phase-0-decisions-and-setup) | W1 (days 1–2) | Mac | Matcha's own pretrained model speaks a sentence on the Mac | Done |
 | [1. Data pipeline](#phase-1-data-pipeline) | W1–W2 | Mac | Filelists for all 52 runs exist and pass automatic checks | Done |
 | [2. Evaluation pipeline](#phase-2-evaluation-pipeline) | W2 | Mac | Reference scores on real recordings look sane | Done |
-| [3. Training harness](#phase-3-training-harness) | W2–W3 | Mac | One command takes a config all the way to a row of metrics | Not started |
+| [3. Training harness](#phase-3-training-harness) | W2–W3 | Mac | One command takes a config all the way to a row of metrics | Done |
 | [4. Pilot](#phase-4-pilot) | W3 | RunPod | Go/no-go decision, real time per run, step budget fixed | Not started |
 | [5. Main training grid](#phase-5-main-training-grid) | W4–W8 | RunPod | 50 runs done, each with test audio and metrics | Not started |
 | [6. Analysis](#phase-6-analysis) | W6–W9 | Mac | Final figures, slope tests, a verdict on H1–H3 | Not started |
@@ -136,6 +136,31 @@ For Phase 3:
 **Done when:** a CPU smoke test (300 steps on a 2-minute slice, one S run and one G+ run) shows the
 loss falling and produces a metrics row. The audio will be garbage at that point; the test is of the
 plumbing, not the quality.
+
+**Progress:** done. `scripts/smoke_test.py` passes all 7 checks on the M4 Pro in 20 minutes: 7 minutes
+for the S run and 11 for G+, about 5 of each for training:
+
+| Run | Training loss (first → last 5 logged steps) | Validation loss (step 100 → 300) | Metric row |
+| --- | --- | --- | --- |
+| S-A, 10 min config, 2 min slice | 4.37 → 3.52 | 3.49 → 3.29 | written (WER 116%, UTMOS 1.27: noise, as expected) |
+| G+, 10 min config, 2 min per speaker | 4.73 → 3.49 | 3.64 → 3.44 | written (WER 107%, UTMOS 1.27) |
+
+Also tested: a finished run is skipped; a run stopped mid-training (SIGTERM, as when a pod is
+stopped) is reported as unfinished and resumes from `last.ckpt` on the next start of the queue; the
+balanced sampler gives every G+ speaker exactly 10% of samples and uses all of a small speaker's
+clips evenly. Two fixes to upstream Matcha were needed besides the planned ones (seed 0 was never
+seeded; matplotlib 3.10 broke the validation plots); all are in `third_party/README.md`.
+
+For Phase 4:
+
+- `configs/training.yaml` holds the step budget: 150k for main runs (a placeholder) and 200k for the
+  two pilot runs, so the point where dev WER stops improving falls inside them. Set `max_steps` to
+  about 1.5× that point, as a multiple of 10k, and rerun `make_grid.py`.
+- Each kept checkpoint is about 250 MB (weights plus optimizer state): 15 per 150k-step run, about
+  3.8 GB per run and about 190 GB for all 52 if none are deleted. Size the pod volume for that, or
+  delete all but the selected checkpoint after each run.
+- Start the pilot with `bash scripts/run_queue.sh pilot_s_a_010_seed0 pilot_gp_010_seed0`; its loss
+  and dev-WER curves end up in `results/<run>/train_metrics.csv` and `selection.csv`.
 
 ## Phase 4: Pilot
 

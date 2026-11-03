@@ -42,6 +42,8 @@ class TextMelDataModule(LightningDataModule):
         data_statistics,
         seed,
         load_durations,
+        balanced_sampler=False,
+        persistent_workers=False,
     ):
         super().__init__()
 
@@ -91,12 +93,21 @@ class TextMelDataModule(LightningDataModule):
         )
 
     def train_dataloader(self):
+        # Study change: speaker-balanced sampling for the multi-speaker arms, and workers that live
+        # across epochs (a 10-minute set is only a few steps per epoch, so restarting them each
+        # epoch would waste a large share of the run).
+        sampler = None
+        if self.hparams.balanced_sampler:
+            speaker_ids = [int(row[1]) for row in self.trainset.filepaths_and_text]
+            sampler = SpeakerBalancedSampler(speaker_ids, self.hparams.seed)
         return DataLoader(
             dataset=self.trainset,
             batch_size=self.hparams.batch_size,
             num_workers=self.hparams.num_workers,
             pin_memory=self.hparams.pin_memory,
-            shuffle=True,
+            shuffle=sampler is None,
+            sampler=sampler,
+            persistent_workers=self.hparams.persistent_workers and self.hparams.num_workers > 0,
             collate_fn=TextMelBatchCollate(self.hparams.n_spks),
         )
 
@@ -121,6 +132,45 @@ class TextMelDataModule(LightningDataModule):
     def load_state_dict(self, state_dict: Dict[str, Any]):
         """Things to do when loading checkpoint."""
         pass  # pylint: disable=unnecessary-pass
+
+
+class SpeakerBalancedSampler(torch.utils.data.Sampler):
+    """Draws every speaker equally often, however much data each one has (added for this study).
+
+    Each round visits every speaker once, in a fresh random order, and takes that speaker's next
+    clip. A speaker's clips are reshuffled whenever they run out, so all of a small speaker's clips
+    are used evenly. An epoch has as many samples as the dataset has clips, as with plain shuffling.
+    The order depends only on the seed and the epoch number, so a resumed run continues the same
+    sequence of epochs.
+    """
+
+    def __init__(self, speaker_ids, seed=None):
+        super().__init__()
+        self.by_speaker = {}
+        for index, spk in enumerate(speaker_ids):
+            self.by_speaker.setdefault(spk, []).append(index)
+        self.speakers = sorted(self.by_speaker)
+        self.num_samples = len(speaker_ids)
+        self.seed = 0 if seed is None else seed
+        self.epoch = 0
+
+    def set_epoch(self, epoch):
+        """Called by Lightning at the start of every epoch."""
+        self.epoch = epoch
+
+    def __len__(self):
+        return self.num_samples
+
+    def __iter__(self):
+        rng = np.random.default_rng([self.seed, self.epoch])
+        queues = {spk: [] for spk in self.speakers}
+        out = []
+        while len(out) < self.num_samples:
+            for spk in rng.permutation(self.speakers):
+                if not queues[spk]:
+                    queues[spk] = list(rng.permutation(self.by_speaker[spk]))
+                out.append(int(queues[spk].pop()))
+        return iter(out[: self.num_samples])
 
 
 class TextMelDataset(torch.utils.data.Dataset):
