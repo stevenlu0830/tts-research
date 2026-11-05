@@ -271,13 +271,13 @@ configs/
   runs.csv       # the 52 training runs and the data config each one uses     [Phase 1]
   training.yaml  # the training recipe every run shares: steps, intervals, batch size [Phase 3]
   experiment/    # one Matcha Hydra config per run, written by make_grid.py   [Phase 3]
-  queue.txt      # the 50 main runs in Phase 5 priority order                  [Phase 3]
+  queue.txt      # the 50 main runs in Phase 6 priority order                  [Phase 3]
   callbacks/, logger/  # step-based checkpoints; TensorBoard + CSV (+ W&B) logging [Phase 3]
 scripts/         # data prep, grid generation, run queue, synthesis, evaluation
 reports/         # data reports [Phase 1]; evaluation reference scores, eval_references.md [Phase 2]
-results/         # per-run result files and results/summary.csv, copied back from the GPU [Phase 5]
+results/         # per-run result files and results/summary.csv, copied back from the GPU [Phase 6]
 splits/          # candidate lists, locked dev/test sets, nested training subsets [Phase 1]
-analysis/        # notebooks for curves, slopes, confidence intervals         [Phase 6]
+analysis/        # notebooks for curves, slopes, confidence intervals         [Phase 7]
 docs/plan/       # phase-by-phase implementation plan
 third_party/
   Matcha-TTS/    # vendored Matcha-TTS source; local changes listed in third_party/README.md
@@ -348,7 +348,7 @@ test sentences, evaluate them and copy the small result files into `results/<run
 ```bash
 .venv/bin/python scripts/make_grid.py      # configs/experiment/<run>.yaml (52) and configs/queue.txt
 bash scripts/run_queue.sh                  # every run in configs/queue.txt, in priority order
-bash scripts/run_queue.sh pilot_s_a_010_seed0 pilot_gp_010_seed0   # or named runs (the Phase 4 pilot)
+bash scripts/run_queue.sh pilot_s_a_010_seed0 pilot_gp_010_seed0   # or named runs (the Phase 5 pilot)
 .venv/bin/python scripts/smoke_test.py     # CPU test of the whole chain on 2-minute slices; exit code 0 = Phase 3 done
 ```
 

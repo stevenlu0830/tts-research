@@ -1,6 +1,6 @@
 # Implementation plan
 
-How the study in the [project README](../../README.md) gets built, in nine phases (0–8). Phases 0–3
+How the study in the [project README](../../README.md) gets built, in ten phases (0–9). Phases 0–4
 run on the Mac and cost nothing. The GPU is rented only once the pipeline works end to end, so no
 money is spent finding bugs. Weeks match the 12-week timeline in the project README and assume
 roughly full-time work; part-time, stretch Phases 1–3 to about 4 weeks.
@@ -13,14 +13,15 @@ roughly full-time work; part-time, stretch Phases 1–3 to about 4 weeks.
 | [1. Data pipeline](#phase-1-data-pipeline) | W1–W2 | Mac | Filelists for all 52 runs exist and pass automatic checks | Done |
 | [2. Evaluation pipeline](#phase-2-evaluation-pipeline) | W2 | Mac | Reference scores on real recordings look sane | Done |
 | [3. Training harness](#phase-3-training-harness) | W2–W3 | Mac | One command takes a config all the way to a row of metrics | Done |
-| [4. Pilot](#phase-4-pilot) | W3 | RunPod | Go/no-go decision, real time per run, step budget fixed | Not started |
-| [5. Main training grid](#phase-5-main-training-grid) | W4–W8 | RunPod | 50 runs done, each with test audio and metrics | Not started |
-| [6. Analysis](#phase-6-analysis) | W6–W9 | Mac | Final figures, slope tests, a verdict on H1–H3 | Not started |
-| [7. Listening test](#phase-7-listening-test) | — | — | — | Dropped |
-| [8. Writing](#phase-8-writing) | W9–W12 | Mac | Thesis submitted | Not started |
+| [4. Untrained baseline](#phase-4-untrained-baseline) | W3 (1 day) | Mac | Every metric has an untrained-model floor | Not started |
+| [5. Pilot](#phase-5-pilot) | W3 | RunPod | Go/no-go decision, real time per run, step budget fixed | Not started |
+| [6. Main training grid](#phase-6-main-training-grid) | W4–W8 | RunPod | 50 runs done, each with test audio and metrics | Not started |
+| [7. Analysis](#phase-7-analysis) | W6–W9 | Mac | Final figures, slope tests, a verdict on H1–H3 | Not started |
+| [8. Listening test](#phase-8-listening-test) | — | — | — | Dropped |
+| [9. Writing](#phase-9-writing) | W9–W12 | Mac | Thesis submitted | Not started |
 
 The main risks to the schedule are the speaker-balanced sampler and checkpoint selection in Phase 3,
-and alignment in Phase 4. Everything else is routine scripting.
+and alignment in Phase 5. Everything else is routine scripting.
 
 ## Phase 0: Decisions and setup
 
@@ -151,7 +152,7 @@ balanced sampler gives every G+ speaker exactly 10% of samples and uses all of a
 clips evenly. Two fixes to upstream Matcha were needed besides the planned ones (seed 0 was never
 seeded; matplotlib 3.10 broke the validation plots); all are in `third_party/README.md`.
 
-For Phase 4:
+For the pilot (Phase 5):
 
 - `configs/training.yaml` holds the step budget: 150k for main runs (a placeholder) and 200k for the
   two pilot runs, so the point where dev WER stops improving falls inside them. Set `max_steps` to
@@ -162,7 +163,51 @@ For Phase 4:
 - Start the pilot with `bash scripts/run_queue.sh pilot_s_a_010_seed0 pilot_gp_010_seed0`; its loss
   and dev-WER curves end up in `results/<run>/train_metrics.csv` and `selection.csv`.
 
-## Phase 4: Pilot
+## Phase 4: Untrained baseline
+
+Score a Matcha model that has had no training at all: random weights, sent through the same
+synthesize → evaluate chain as every trained run. This answers "what does a model that learned
+nothing score?" and gives every metric a bottom reference, to go with the real-recording ceiling and
+the vocoder-only best case from Phase 2. It needs no GPU: nothing is trained, and synthesis and
+scoring run on the Mac.
+
+Why it is worth a day:
+
+- **A floor for every metric.** WER has a natural worst case (about 100%), but SIM, UTMOS, MCD and
+  log-F0 error do not. The floor shows where "learned nothing" sits on each scale, so Phase 7 can
+  say how far a run got from it, not only how far it is from the real recordings.
+- **A rule for "did not converge".** The risk table in the project README expects S models at
+  10–30 min to produce noise. A run whose test scores fall inside the untrained models' range counts
+  as non-converged, by a rule fixed before any GPU result is seen.
+- **A check on what the metrics give for free.** Each model turns its output back into a mel
+  spectrogram with its own run's mel mean and standard deviation, so even random weights produce
+  roughly the target speaker's average spectrum. If untrained SIM sits clearly above the
+  different-speaker floor (0.07–0.08), part of SIM comes from those statistics rather than from
+  learning, and normalized SIM in Phase 7 should use the untrained score as its floor.
+- **A test of the pipeline on bad audio.** A random duration predictor probably gives one or two
+  frames per phoneme, so clips will be well under a second long. Trained runs that fail produce the
+  same kind of clip; better to find out now whether UTMOS, F0 extraction or MCD's alignment break on
+  them.
+
+Steps:
+
+1. **`untrained_baseline.py`:** for each model shape, build Matcha with random weights from a real
+   run config and save it as a step-0 checkpoint: S-A, S-B and S-C (`n_spks` 1, each with its
+   target's own mel statistics), G3 (`n_spks` 3) and G+ (`n_spks` 10), each with seeds 1 and 2 for
+   the random weights. That makes 10 models. Use the 10-minute configs; mel statistics barely differ
+   between levels.
+2. **Synthesize** each model's test sentences with `synthesize.py`, using the same fixed settings as
+   every trained run.
+3. **Score** them with `evaluate.py` on every metric. Write `reports/untrained_baseline.md` with the
+   mean and range of each metric per arm and target, plus clip lengths, and keep the per-clip CSVs
+   as for the Phase 2 references.
+
+**Done when:** all 10 untrained models have test metrics in `reports/untrained_baseline.md`, every
+metric gives a number for every clip (or each failure is understood and handled), WER is near or
+above 100%, and UTMOS is near the bottom of its scale (the smoke test's 300-step models scored
+about 1.3).
+
+## Phase 5: Pilot
 
 The first GPU rental.
 
@@ -170,7 +215,7 @@ The first GPU rental.
    passes there.
 2. Train **S-A at 10 min** and **G+ at 10 min**. Watch alignment, loss and dev WER over time.
 3. Measure steps per second, the step at which dev WER stops improving, GPU memory, and whether two
-   runs fit on the GPU at once (see [Speeding up Phase 5](#speeding-up-phase-5)).
+   runs fit on the GPU at once (see [Speeding up Phase 6](#speeding-up-phase-6)).
 
 **Go/no-go:**
 
@@ -180,7 +225,7 @@ The first GPU rental.
   costs about one extra week.
 - Also decide on the optional 5-minute level here.
 
-## Phase 5: Main training grid
+## Phase 6: Main training grid
 
 Run in priority order, so that a budget or time cut still leaves a complete story:
 
@@ -226,7 +271,7 @@ After the pilot, replace the assumptions with measured numbers:
 GPU-hours = 50 × ( steps / (steps per second × 3600) + 0.3 )
 ```
 
-### Speeding up Phase 5
+### Speeding up Phase 6
 
 - **Two runs per GPU at once.** Matcha is small and leaves the GPU idle while the CPU loads data and
   runs the alignment step. A second run fills those gaps, probably for about 1.5× total throughput
@@ -246,27 +291,30 @@ GPU-hours = 50 × ( steps / (steps per second × 3600) + 0.3 )
 | 2 GPUs, 1 run each | 230 | ~4.8 days | ~$80–160 |
 | 2 GPUs, 2 runs each | ~153 | ~3.2 days | ~$55–105 |
 
-## Phase 6: Analysis
+## Phase 7: Analysis
 
 1. Merge the per-clip CSVs. Compute excess WER (model WER minus real-recording WER), normalized SIM
-   ((SIM − floor) / (ceiling − floor)) and failure rate (share of sentences with WER above 50%).
+   ((SIM − floor) / (ceiling − floor), with the untrained SIM from Phase 4 as the floor if it is
+   higher than the different-speaker floor) and failure rate (share of sentences with WER above
+   50%). Mark runs whose test scores fall inside the untrained range as non-converged.
 2. Fit the slope per halving of data for each arm and speaker, and the mixed model
    `metric ~ arm * log2(minutes) + (1 | speaker) + (1 | sentence)`. The `arm × log2(minutes)`
    interaction is the test of H1.
 3. Bootstrap confidence intervals over sentences; show the spread across seeds and subsets.
 4. Compute the data-efficiency ratio (minutes each arm needs to reach a fixed quality bar) and the
    breakdown points.
-5. Make the figures: metric against minutes, the gap plot, the slope table.
+5. Make the figures: metric against minutes, the gap plot, the slope table. Draw the untrained
+   floor and the real-recording ceiling as reference lines.
 
 **Done when:** each hypothesis has a verdict backed by a number with a confidence interval.
 
-## Phase 7: Listening test
+## Phase 8: Listening test
 
 Dropped in Phase 0: naturalness is measured with UTMOS only. If it comes back into scope, it needs
-ethics approval (start in Phase 4, approvals are slow), clips from the 10 and 30 min conditions with
+ethics approval (start in Phase 5, approvals are slow), clips from the 10 and 30 min conditions with
 real recordings mixed in as anchors, and 15–20 listeners.
 
-## Phase 8: Writing
+## Phase 9: Writing
 
-Introduction and Method can be written during Phase 5, and Results during Phase 6. Weeks 11–12 are
+Introduction and Method can be written during Phase 6, and Results during Phase 7. Weeks 11–12 are
 for Discussion, supervisor feedback and revisions.

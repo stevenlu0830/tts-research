@@ -57,7 +57,7 @@ The pipeline, with the files each step reads (left) and writes (right):
                      4. evaluate.py        every metric   ► outputs/runs/<run>/metrics.csv
                      5. collect_results.py small files    ► results/<run>/, results/summary.csv
 
- Phase 6: analysis (Mac)
+ Phase 7: analysis (Mac)
  results/summary.csv ──► analysis/ notebooks (not written yet)
 ```
 
