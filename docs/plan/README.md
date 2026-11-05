@@ -13,7 +13,7 @@ roughly full-time work; part-time, stretch Phases 1–3 to about 4 weeks.
 | [1. Data pipeline](#phase-1-data-pipeline) | W1–W2 | Mac | Filelists for all 52 runs exist and pass automatic checks | Done |
 | [2. Evaluation pipeline](#phase-2-evaluation-pipeline) | W2 | Mac | Reference scores on real recordings look sane | Done |
 | [3. Training harness](#phase-3-training-harness) | W2–W3 | Mac | One command takes a config all the way to a row of metrics | Done |
-| [4. Untrained baseline](#phase-4-untrained-baseline) | W3 (1 day) | Mac | Every metric has an untrained-model floor | Not started |
+| [4. Untrained baseline](#phase-4-untrained-baseline) | W3 (1 day) | Mac | Every metric has an untrained-model floor | Done |
 | [5. Pilot](#phase-5-pilot) | W3 | RunPod | Go/no-go decision, real time per run, step budget fixed | Not started |
 | [6. Main training grid](#phase-6-main-training-grid) | W4–W8 | RunPod | 50 runs done, each with test audio and metrics | Not started |
 | [7. Analysis](#phase-7-analysis) | W6–W9 | Mac | Final figures, slope tests, a verdict on H1–H3 | Not started |
@@ -206,6 +206,39 @@ Steps:
 metric gives a number for every clip (or each failure is understood and handled), WER is near or
 above 100%, and UTMOS is near the bottom of its scale (the smoke test's 300-step models scored
 about 1.3).
+
+**Progress:** done. `scripts/untrained_baseline.py` passes all 4 checks in about an hour on the M4
+Pro (1,800 clips; synthesis takes a few minutes on the CPU, the rest is scoring). Each untrained
+model is the real run's own step-0 state (same config, seed and order of instantiation as
+`matcha/train.py`), so the floor belongs to exactly the models that are trained later. Per target,
+over the six untrained models (S, G3, G+; two seeds):
+
+| Target | HuBERT WER | WavLM SIM (other-speaker floor) | UTMOS | MCD | log-F0 RMSE |
+| --- | --- | --- | --- | --- | --- |
+| A | 100% | 0.027 (0.081) | 1.34 | 16.5 dB | 0.92 |
+| B | 100% | 0.036 (0.070) | 1.36 | 17.8 dB | 0.79 |
+| C | 100% | 0.054 (0.081) | 1.37 | 18.8 dB | 0.90 |
+
+What it showed:
+
+- **Clips are not sub-second.** They run 0.66–10.4 s (mean 3.0 s, real 4.6 s): Matcha puts a blank
+  token between phonemes, so the text is twice as long as the phonemes, and the random duration
+  predictor gives each token one or more frames. No clip fell below evaluate.py's 0.1 s limit, and
+  every metric scored every clip except 2 of 1,800 log-F0 values (no frame voiced in both clips
+  after alignment, which ESPnet reports as NaN). The pipeline handles failed-run audio.
+- **SIM comes from learning, not from the mel statistics.** Untrained SIM sits *below* the
+  different-speaker floor for every target and both SIM models, so normalized SIM in Phase 7 keeps
+  the different-speaker floor. An untrained model lands slightly below 0 on that scale.
+- **HuBERT hears nothing** (an empty transcript for 88% of clips), so WER is pinned at 100% and
+  cannot tell degrees of failure apart. Whisper invents "Thank you." for half the clips instead.
+- **log-F0 RMSE is a weak floor:** 0.6–1.25 across untrained models, because the pitch tracker
+  finds pitch in noise at random. Read it alongside MCD, not on its own.
+- **Rule for "did not converge"**, fixed now: a run is *at the untrained level* for a target when
+  its test UTMOS and WavLM SIM are both no better than the best untrained model for that target
+  (A: UTMOS 1.38, SIM 0.046; B: 1.39, 0.072; C: 1.44, 0.074; in
+  `reports/untrained_baseline/floor.csv`). Such runs are non-converged and plotted as "learned
+  nothing". WER is left out because it is pinned at 100%. The README's 50% dev-WER rule still
+  applies to every run.
 
 ## Phase 5: Pilot
 

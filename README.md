@@ -169,7 +169,9 @@ speaker conditioning differ between arms.
   checkpoint would unfairly penalize small-data models that overfit early.
 - **Seeds:** 2 per configuration (3 if budget allows), plus the second 10 min subset.
 - **Failed runs:** a run whose best dev WER is above 50% counts as non-converged. It is plotted as a
-  marked point, never dropped.
+  marked point, never dropped. A run whose test UTMOS and SIM are both no better than the best
+  untrained (random-weight) model for that target is also marked as having learned nothing; the
+  bounds are in [reports/untrained_baseline.md](reports/untrained_baseline.md).
 
 ## Evaluation and analysis
 
@@ -186,7 +188,9 @@ next to its value on real recordings, so the reader can tell good from broken.
 
 A vocoder-only reference (real recordings turned into mel spectrograms and back through the frozen
 HiFi-GAN) marks the best score any model in this setup can reach. All reference numbers are in
-[reports/eval_references.md](reports/eval_references.md).
+[reports/eval_references.md](reports/eval_references.md). At the other end, untrained models with
+random weights mark where "learned nothing" sits on every metric (WER 100%, SIM 0.03–0.05, UTMOS
+about 1.35, MCD 17–19 dB): [reports/untrained_baseline.md](reports/untrained_baseline.md).
 
 - **Main figures:** WER, SIM and UTMOS against per-speaker minutes on a log x-axis. One line per arm,
   one panel per target, error bars across seeds.
@@ -274,7 +278,8 @@ configs/
   queue.txt      # the 50 main runs in Phase 6 priority order                  [Phase 3]
   callbacks/, logger/  # step-based checkpoints; TensorBoard + CSV (+ W&B) logging [Phase 3]
 scripts/         # data prep, grid generation, run queue, synthesis, evaluation
-reports/         # data reports [Phase 1]; evaluation reference scores, eval_references.md [Phase 2]
+reports/         # data reports [Phase 1]; evaluation reference scores, eval_references.md [Phase 2];
+                 # untrained-model floor, untrained_baseline.md [Phase 4]
 results/         # per-run result files and results/summary.csv, copied back from the GPU [Phase 6]
 splits/          # candidate lists, locked dev/test sets, nested training subsets [Phase 1]
 analysis/        # notebooks for curves, slopes, confidence intervals         [Phase 7]
@@ -364,6 +369,18 @@ bash scripts/run_queue.sh pilot_s_a_010_seed0 pilot_gp_010_seed0   # or named ru
 
 The scripts can also be run one at a time (`--help` on each): `select_checkpoint.py --run <run>`,
 `synthesize.py --run <run>` and `collect_results.py --run <run>`.
+
+### Untrained baseline (Phase 4)
+
+```bash
+.venv/bin/python scripts/untrained_baseline.py   # 10 random-weight models -> every metric; exit code 0 = Phase 4 done
+```
+
+Builds the 10 main 10-minute runs' models (S-A, S-B, S-C, G3, G+; seeds 1 and 2) exactly as
+training starts them, before any step, and scores their test sentences with the same synthesis and
+metrics as trained runs. It writes `reports/untrained_baseline.md` (the floor of every metric and
+the rule for "did not converge") with per-clip CSVs in `reports/untrained_baseline/`; checkpoints
+and audio go to `outputs/untrained/` (git-ignored). Each step is skipped when its output exists.
 
 ### Dependencies
 
