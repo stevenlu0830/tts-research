@@ -14,8 +14,11 @@ Checks, per run:
   2. checkpoints exist at steps 100, 200 and 300, and one was selected by dev WER;
   3. results/<run>/summary.csv has a metric row for all targets with WER, SIM, UTMOS and MCD.
 
+With --gpu, training runs on the GPU in mixed precision (16-mixed), as the real runs do, instead of
+on the CPU in 32-bit; run it this way on the rented GPU machine before the pilot.
+
 Outputs go to outputs/smoke/ (git-ignored), removed at the start unless --resume.
-Usage: .venv/bin/python scripts/smoke_test.py [--resume]   (about 20 minutes on an M4 Pro)
+Usage: .venv/bin/python scripts/smoke_test.py [--resume] [--gpu]   (about 20 minutes on an M4 Pro)
 Exit code 0 = all checks passed.
 """
 
@@ -28,6 +31,7 @@ from pathlib import Path
 
 import pandas as pd
 import soundfile as sf
+import torch
 import yaml
 
 import data_utils as du
@@ -100,6 +104,7 @@ def check_run(run):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--resume", action="store_true", help="keep outputs/smoke/ from an earlier attempt")
+    parser.add_argument("--gpu", action="store_true", help="train on the GPU in mixed precision, as the real runs do")
     args = parser.parse_args()
     os.chdir(du.REPO_ROOT)
 
@@ -110,13 +115,18 @@ def main():
         clips, spks, sec = make_slice(runs.loc[run, "data_config"])
         print(f"{run}: {clips} clips, {spks} speakers, {sec / 60:.1f} min of training audio")
 
+    overrides = TRAIN_OVERRIDES
+    if args.gpu:
+        if not torch.cuda.is_available():
+            sys.exit("--gpu needs a CUDA GPU")
+        overrides = ["trainer=gpu", "trainer.precision=16-mixed", *TRAIN_OVERRIDES[2:]]
     env = {
         **os.environ,
         "OUT_ROOT": str(SMOKE / "runs"),
         "RESULTS": str(SMOKE / "results"),
         "LIMIT": str(LIMIT),
         "SHUTDOWN": "0",
-        "TRAIN_OVERRIDES": " ".join(TRAIN_OVERRIDES),
+        "TRAIN_OVERRIDES": " ".join(overrides),
     }
     queue = subprocess.run(["bash", "scripts/run_queue.sh", *RUNS], env=env)
 

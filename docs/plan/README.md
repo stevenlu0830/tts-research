@@ -14,8 +14,8 @@ roughly full-time work; part-time, stretch Phases 1–3 to about 4 weeks.
 | [2. Evaluation pipeline](#phase-2-evaluation-pipeline) | W2 | Mac | Reference scores on real recordings look sane | Done |
 | [3. Training harness](#phase-3-training-harness) | W2–W3 | Mac | One command takes a config all the way to a row of metrics | Done |
 | [4. Untrained baseline](#phase-4-untrained-baseline) | W3 (1 day) | Mac | Every metric has an untrained-model floor | Done |
-| [5. Pilot](#phase-5-pilot) | W3 | RunPod | Go/no-go decision, real time per run, step budget fixed | Not started |
-| [6. Main training grid](#phase-6-main-training-grid) | W4–W8 | RunPod | 50 runs done, each with test audio and metrics | Not started |
+| [5. Pilot](#phase-5-pilot) | W3 | vast.ai | Go/no-go decision, real time per run, step budget fixed | Not started |
+| [6. Main training grid](#phase-6-main-training-grid) | W4–W8 | vast.ai | 50 runs done, each with test audio and metrics | Not started |
 | [7. Analysis](#phase-7-analysis) | W6–W9 | Mac | Final figures, slope tests, a verdict on H1–H3 | Not started |
 | [8. Demo app](#phase-8-demo-app) | W7 (3–4 days) | Mac | The page plays a clip for every speaker, model and reference, using stand-in models | Not started |
 | [9. Demo with trained models](#phase-9-demo-with-trained-models) | W9 (1–2 days) | Mac | Every finished run plays from its trained model, with its test scores | Not started |
@@ -29,7 +29,7 @@ and alignment in Phase 5. Everything else is routine scripting.
 
 **Decisions** (recorded in the project README):
 
-- GPU: one RTX 4090 rented on RunPod.
+- GPU: one RTX 4090 rented on RunPod. Changed in Phase 5 to one vast.ai instance with two RTX 4090s.
 - Language: English only.
 - Human listening test: not run; UTMOS measures naturalness.
 - Pretrain-and-fine-tune stretch arm: undecided, first to be cut.
@@ -160,10 +160,10 @@ For the pilot (Phase 5):
   two pilot runs, so the point where dev WER stops improving falls inside them. Set `max_steps` to
   about 1.5× that point, as a multiple of 10k, and rerun `make_grid.py`.
 - Each kept checkpoint is about 250 MB (weights plus optimizer state): 15 per 150k-step run, about
-  3.8 GB per run and about 190 GB for all 52 if none are deleted. Size the pod volume for that, or
-  delete all but the selected checkpoint after each run.
-- Start the pilot with `bash scripts/run_queue.sh pilot_s_a_010_seed0 pilot_gp_010_seed0`; its loss
-  and dev-WER curves end up in `results/<run>/train_metrics.csv` and `selection.csv`.
+  3.8 GB per run and about 190 GB for all 52 if none are deleted. Size the instance's disk for that
+  (on vast.ai it cannot be grown later), or delete all but the selected checkpoint after each run.
+- The pilot's commands are in [Phase 5](#phase-5-pilot); its loss and dev-WER curves end up in
+  `results/<run>/train_metrics.csv` and `selection.csv`.
 
 ## Phase 4: Untrained baseline
 
@@ -244,18 +244,93 @@ What it showed:
 
 ## Phase 5: Pilot
 
-The first GPU rental.
+The first GPU rental: one [vast.ai](https://cloud.vast.ai/create/) instance with **two RTX 4090s**.
+This replaces Phase 0's single RunPod 4090. The price per GPU-hour is about the same, and the two
+pilot runs train side by side, one per GPU, so the pilot takes half the time.
 
-1. Rent one RTX 4090 on RunPod, clone the repo, upload the processed data, and confirm the smoke test
-   passes there.
-2. Train **S-A at 10 min** and **G+ at 10 min**. Watch alignment, loss and dev WER over time.
-3. Measure steps per second, the step at which dev WER stops improving, GPU memory, and whether two
-   runs fit on the GPU at once (see [Speeding up Phase 6](#speeding-up-phase-6)).
+**Renting the instance** (vast.ai's Create page, filtered to 2× RTX 4090):
+
+- **On-demand**, not interruptible: an interruptible instance is paused when someone outbids it.
+- A **verified** host with **at least 16 CPU cores** and 64 GB of RAM. Each run has 8 data-loading
+  workers, so two runs need 16 cores, and four runs (two per GPU) need 32.
+- **Max CUDA 12.8 or newer**: `requirements.txt` installs PyTorch 2.8 built for CUDA 12.8.
+- **Disk: 100 GB.** It is fixed when the instance is created and cannot be grown later. The two
+  200k-step pilot runs keep about 10 GB of checkpoints. The Python environment, data and evaluation
+  models take about 25 GB. Phase 6 needs about 250 GB, so it gets its own instance (see step 5).
+- vast.ai's **PyTorch template** with direct SSH. Add your SSH public key to vast.ai before creating
+  the instance.
+- Check the live price before renting. The cost estimates below assume $0.30–0.60 per GPU-hour.
+
+**Steps:**
+
+1. **Set up and run the smoke test.** Connect over SSH with agent forwarding (`ssh -A`, so `git clone`
+   can use your GitHub key); vast.ai opens a tmux session, so a dropped connection does not stop
+   anything. Then:
+
+   ```bash
+   apt-get update && apt-get install -y espeak-ng build-essential
+   pip install uv
+   git clone git@github.com:<you>/generic-tts-vs-independent-tts.git /workspace/tts && cd /workspace/tts
+   uv venv --python 3.10 .venv && uv pip install --python .venv -r requirements.txt
+   uv pip install --python .venv vastai   # lets run_queue.sh stop the instance when it finishes
+   .venv/bin/wandb login
+   bash scripts/phase0_check.sh           # also downloads the HiFi-GAN vocoder that synthesis uses
+   ```
+
+   From the Mac, upload the processed data (about 4 GB; port and IP are under the instance's Connect
+   button):
+
+   ```bash
+   rsync -avP -e "ssh -p <port>" data/wavs data/filelists root@<ip>:/workspace/tts/data/
+   ```
+
+   `nvidia-smi` must list both GPUs, and `.venv/bin/python scripts/smoke_test.py --gpu` must pass
+   7/7. With `--gpu` it trains on the GPU in mixed precision, as the real runs do. The Mac version
+   trains on the CPU. The first run also downloads the 6 GB of evaluation models.
+2. **Train S-A at 10 min and G+ at 10 min at the same time, one per GPU**, each in its own tmux
+   window:
+
+   ```bash
+   GPU=0 SHUTDOWN=0 TRAIN_OVERRIDES="logger=tensorboard_csv_wandb" bash scripts/run_queue.sh pilot_s_a_010_seed0
+   GPU=1 SHUTDOWN=0 TRAIN_OVERRIDES="logger=tensorboard_csv_wandb" bash scripts/run_queue.sh pilot_gp_010_seed0
+   ```
+
+   `SHUTDOWN=0` keeps the instance running when the runs finish, for step 3 and for copying results.
+   Watch alignment (the attention images in TensorBoard or W&B), loss and dev WER over time. At 6–10
+   steps per second, a 200k-step run takes about 6–9 hours.
+3. **Measure:**
+   - Steps per second, with `scripts/step_rate.py pilot_s_a_010_seed0 pilot_gp_010_seed0` (10
+     minutes, validation pauses included). It also shows each GPU's memory use and load.
+   - The step at which dev WER stops improving: `results/<run>/selection.csv` once a run finishes.
+   - Whether two runs per GPU pay off. When the pilot runs are past 20k steps, start a throwaway
+     third run on GPU 0 for about half an hour:
+
+     ```bash
+     CUDA_VISIBLE_DEVICES=0 .venv/bin/python third_party/Matcha-TTS/matcha/train.py --config-dir "$PWD/configs" \
+       experiment=s_b_010_seed1 hydra.run.dir=outputs/pair_test/train trainer.max_steps=20000
+     ```
+
+     Then run `step_rate.py pilot_s_a_010_seed0 outputs/pair_test/train`. If the two runs' rates
+     added together beat the solo rate by more than about 1.2×, Phase 6 runs two per GPU (see
+     [Speeding up Phase 6](#speeding-up-phase-6)). Stop the test run with Ctrl-C and delete
+     `outputs/pair_test/`.
+4. **Copy back to the Mac** `results/` and each pilot run's selected checkpoint (its path is in
+   `outputs/runs/<run>/select/best.txt`, about 250 MB each). The demo app's pilot option (Phase 8)
+   needs them.
+
+   ```bash
+   rsync -avP -e "ssh -p <port>" root@<ip>:/workspace/tts/results/ results/
+   ```
+
+5. **Destroy the instance**; do not just stop it. A stopped vast.ai instance is still billed for its
+   disk, and it restarts only if nobody else has rented its GPUs in the meantime. Phase 6 rents a
+   fresh 2× 4090 instance with about 250 GB of disk and repeats step 1. That takes about 30 minutes.
 
 **Go/no-go:**
 
 - **Go** if G+ at 10 min is intelligible and the pipeline ran on the cloud without help. Fix the step
-  budget at about 1.5× the point where dev WER stopped improving, then recompute the total cost.
+  budget at about 1.5× the point where dev WER stopped improving (`max_steps` in
+  `configs/training.yaml`, then rerun `make_grid.py`), and recompute the total cost.
 - **No-go** if alignment fails even for G+: switch every arm to FastSpeech2 with MFA alignments. This
   costs about one extra week.
 - Also decide on the optional 5-minute level here.
@@ -270,8 +345,21 @@ Run in priority order, so that a budget or time cut still leaves a complete stor
 4. The second 10-minute subset.
 5. The stretch arm, if in scope.
 
-Every few days, copy results back to the Mac and track GPU-hours spent against the budget. Use the
-waiting time to draft the Method chapter.
+Run it on a fresh 2× RTX 4090 vast.ai instance with about 250 GB of disk, set up as in Phase 5
+step 1. Start one queue per GPU, both on the same `configs/queue.txt`:
+
+```bash
+GPU=0 TRAIN_OVERRIDES="logger=tensorboard_csv_wandb" bash scripts/run_queue.sh
+GPU=1 TRAIN_OVERRIDES="logger=tensorboard_csv_wandb" bash scripts/run_queue.sh
+```
+
+Each run is locked while a queue works on it, so the two queues take turns through the list in
+priority order and stage 1 still finishes first. If the pilot showed that two runs per GPU pay off,
+start four queues (two with `GPU=0`, two with `GPU=1`). The last queue to finish stops the instance.
+
+Every day or two, copy `results/` back to the Mac and track GPU-hours spent against the budget. A
+stopped instance restarts only if its GPUs are still free, so results left only on its disk can be
+out of reach for a while. Use the waiting time to draft the Method chapter.
 
 **Done when:** all 50 runs have a selected checkpoint, test audio and metric rows. Runs that didn't
 converge are recorded, not deleted. Before any checkpoint is deleted, `run_queue.sh` exports the
@@ -291,42 +379,49 @@ takes as long as a 120-minute G+ run. The speeds below are assumptions until the
 | Startup, copying results | 0.05 h | 0.05 h | 0.05 h |
 | **Total per run** | **≈ 3.1 h** | **≈ 4.6 h** | **≈ 7.3 h** |
 
-| Stage (central estimate, one GPU) | Runs | GPU-hours | Running time |
+| Stage (central estimate, two GPUs, one run each) | Runs | GPU-hours | Running time |
 | --- | --- | --- | --- |
-| 1. Seed 1 at 10 and 120 min | 10 | 46 | ~2 days |
-| 2. Seed 1 at 30 and 60 min | 10 | 46 | ~2 days |
-| 3. Seed 2, all levels | 20 | 92 | ~4 days |
-| 4. Second 10-min subset, 2 seeds | 10 | 46 | ~2 days |
-| **Main grid subtotal** | **50** | **≈ 230** | **≈ 9.6 days** |
-| 5. Stretch arm (optional) | 13 | ≈ 20 | ~1 day |
-| Margin for crashes and reruns (+20%) | — | ≈ 50 | ~2 days |
-| **Total** | | **≈ 300** | **≈ 12–13 days** |
+| 1. Seed 1 at 10 and 120 min | 10 | 46 | ~1 day |
+| 2. Seed 1 at 30 and 60 min | 10 | 46 | ~1 day |
+| 3. Seed 2, all levels | 20 | 92 | ~2 days |
+| 4. Second 10-min subset, 2 seeds | 10 | 46 | ~1 day |
+| **Main grid subtotal** | **50** | **≈ 230** | **≈ 4.8 days** |
+| 5. Stretch arm (optional) | 13 | ≈ 20 | ~0.5 day |
+| Margin for crashes and reruns (+20%) | — | ≈ 50 | ~1 day |
+| **Total** | | **≈ 300** | **≈ 6–7 days** |
 
 After the pilot, replace the assumptions with measured numbers:
 
 ```
 GPU-hours = 50 × ( steps / (steps per second × 3600) + 0.3 )
+days      = GPU-hours / (2 GPUs × 24)
 ```
+
+With two runs per GPU, "steps per second" is one run's rate while sharing its GPU, and the 50 runs
+take half as many GPU-hours as that formula gives.
 
 ### Speeding up Phase 6
 
+- **Two GPUs (chosen).** One instance with two RTX 4090s, one queue per GPU. The total GPU-hours
+  stay the same as on one GPU, so the cost is the same, but the grid finishes in about half the time.
+  The shared queue list keeps stage 1 first.
 - **Two runs per GPU at once.** Matcha is small and leaves the GPU idle while the CPU loads data and
   runs the alignment step. A second run fills those gaps, probably for about 1.5× total throughput
   rather than 2×. Because rental is billed by the hour, this also cuts the cost by about a third.
-  Test it in the pilot: if two runs together reach more than about 1.2× the solo steps per second,
-  use it.
-- **Two rented GPUs.** The total GPU-hours stay the same, so the cost is the same, but the grid
-  finishes in about half the time. Give each machine half of every stage so stage 1 still finishes
-  first.
-- **Cache mel spectrograms to disk** and rent a machine with at least 8 CPU cores; with a fast GPU,
-  data loading is often the real bottleneck.
+  The pilot tests it (Phase 5, step 3): if two runs together reach more than about 1.2× the solo
+  steps per second, use it. It needs 32 CPU cores for four runs' data loading.
+- **Cache mel spectrograms to disk**; with a fast GPU, data loading is often the real bottleneck.
+  Only if the pilot shows the GPUs waiting for data (low load in `step_rate.py`).
 
-| Setup (central case, 50 runs) | GPU-hours paid | Finishes in | Cost at $0.35–0.70/h |
+| Setup (central case, 50 runs) | GPU-hours paid | Finishes in | Cost at $0.30–0.60 per GPU-hour |
 | --- | --- | --- | --- |
-| 1 GPU, 1 run at a time | 230 | ~9.6 days | ~$80–160 |
-| 1 GPU, 2 runs at a time | ~153 | ~6.4 days | ~$55–105 |
-| 2 GPUs, 1 run each | 230 | ~4.8 days | ~$80–160 |
-| 2 GPUs, 2 runs each | ~153 | ~3.2 days | ~$55–105 |
+| 1 GPU, 1 run at a time | 230 | ~9.6 days | ~$70–140 |
+| 1 GPU, 2 runs at a time | ~153 | ~6.4 days | ~$45–90 |
+| **2 GPUs, 1 run each (chosen)** | 230 | ~4.8 days | ~$70–140 |
+| **2 GPUs, 2 runs each (if the pilot says so)** | ~153 | ~3.2 days | ~$45–90 |
+
+Disk is billed separately on vast.ai, per GB per month, for as long as the instance exists, stopped
+or not: the offer shows the rate. Destroy each instance once its results are copied back.
 
 ## Phase 7: Analysis
 

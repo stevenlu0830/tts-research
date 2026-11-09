@@ -19,6 +19,7 @@ Usage: .venv/bin/python scripts/collect_results.py --run s_a_010_seed1 [--out-ro
 """
 
 import argparse
+import os
 import shutil
 from collections import Counter
 from pathlib import Path
@@ -103,9 +104,11 @@ def main():
     (dest / "DONE").write_text("", encoding="utf-8")
 
     finished = sorted(p.parent / "summary.csv" for p in Path(args.results).glob("*/DONE"))
-    pd.concat([pd.read_csv(p) for p in finished], ignore_index=True).to_csv(
-        Path(args.results) / "summary.csv", index=False, float_format="%.6g"
-    )
+    # Written to a temporary file and renamed, so a second queue finishing at the same moment can
+    # never leave a half-written summary. The next run to finish rewrites it from every DONE run.
+    tmp = Path(args.results) / f".summary.{os.getpid()}.csv"
+    pd.concat([pd.read_csv(p) for p in finished], ignore_index=True).to_csv(tmp, index=False, float_format="%.6g")
+    os.replace(tmp, Path(args.results) / "summary.csv")
     print(summary.round(4).to_string(index=False))
     print(f"\n{args.run}: results in {dest}; {len(finished)} finished runs in {Path(args.results) / 'summary.csv'}")
 

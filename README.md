@@ -205,8 +205,8 @@ about 1.35, MCD 17–19 dB): [reports/untrained_baseline.md](reports/untrained_b
 
 ## Compute and resources
 
-The full grid needs roughly 200–300 GPU-hours on one NVIDIA card: one RTX 4090 rented on RunPod.
-Rented, that is about $100–250. The per-run time is an estimate, and the pilot measures the real
+The full grid needs roughly 200–300 GPU-hours on NVIDIA cards: one vast.ai instance with two RTX
+4090s, so about 4–7 days of running time. Rented, that is about $70–180 plus disk. The per-run time is an estimate, and the pilot measures the real
 figure.
 
 | Item | Estimate |
@@ -214,7 +214,7 @@ figure.
 | Runs | 40 main (20 configurations × 2 seeds), about 10 for the second 10 min subset, 2 pilot |
 | Time per run | 4–8 h on one RTX 4090 or A100 at 100–150k steps |
 | Total GPU time | about 200–300 GPU-hours |
-| Cloud cost | about $100–250 at $0.40–0.80 per GPU-hour |
+| Cloud cost | about $70–180 at $0.30–0.60 per GPU-hour, plus disk |
 | Disk | about 150 GB: 41 GB dataset archive plus checkpoints, pruned to the best 3 per run |
 
 A laptop without an NVIDIA GPU can handle data preparation, all evaluation, plotting and a short
@@ -259,7 +259,7 @@ The proposal's open questions, as answered in Phase 0:
 
 | Question | Decision |
 | --- | --- |
-| GPU | One RTX 4090 rented on RunPod. The Mac handles data prep, evaluation and smoke tests. |
+| GPU | One RTX 4090 rented on RunPod; changed in Phase 5 to one vast.ai instance with two RTX 4090s (same cost per GPU-hour, half the waiting). The Mac handles data prep, evaluation and smoke tests. |
 | Language | English only (Hi-Fi TTS). |
 | Human listening test | Not run; naturalness is measured with UTMOS only. |
 | Pretrain-and-fine-tune stretch arm | Undecided; it is the first item cut if GPU time runs short. |
@@ -303,8 +303,10 @@ uv pip install --python .venv -r requirements.txt
 bash scripts/phase0_check.sh
 ```
 
-On the Linux GPU machine (RunPod), install espeak-ng with `apt-get install -y espeak-ng` instead of
-Homebrew; the other commands are the same.
+On the Linux GPU machine (vast.ai), install espeak-ng and a C compiler with
+`apt-get install -y espeak-ng build-essential` instead of Homebrew, and add the vast.ai command-line
+tool with `uv pip install --python .venv vastai` so the run queue can stop the instance; the other
+commands are the same. The full cloud setup is in Phase 5 of the [plan](docs/plan/README.md#phase-5-pilot).
 
 `phase0_check.sh` downloads the pretrained Matcha VCTK model and universal HiFi-GAN into
 `checkpoints/pretrained/` and writes one sentence to `outputs/phase0/`.
@@ -356,14 +358,21 @@ test sentences, evaluate them and copy the small result files into `results/<run
 bash scripts/run_queue.sh                  # every run in configs/queue.txt, in priority order
 bash scripts/run_queue.sh pilot_s_a_010_seed0 pilot_gp_010_seed0   # or named runs (the Phase 5 pilot)
 .venv/bin/python scripts/smoke_test.py     # CPU test of the whole chain on 2-minute slices; exit code 0 = Phase 3 done
+.venv/bin/python scripts/smoke_test.py --gpu   # the same, training on the GPU in mixed precision (on the GPU machine)
 ```
 
 - **Resuming:** training saves `last.ckpt` every 1,000 steps and each later step leaves a marker,
   so rerunning the queue continues where it stopped. Runs with `results/<run>/DONE` are skipped.
-- **Shutting down:** on RunPod the queue stops the pod when it finishes (`SHUTDOWN=0` to keep it
-  running); on other machines only with `SHUTDOWN=1`.
-- **Two runs per GPU:** start a second queue. Each run is locked while a queue works on it, so the
-  second one takes the next free run, and only the last queue to finish shuts the machine down.
+- **Shutting down:** on vast.ai and RunPod the queue stops the instance when it finishes
+  (`SHUTDOWN=0` to keep it running); on other machines only with `SHUTDOWN=1`. On vast.ai it needs
+  the `vastai` tool and refuses to start without it.
+- **Two GPUs:** start one queue per GPU, `GPU=0 bash scripts/run_queue.sh` and
+  `GPU=1 bash scripts/run_queue.sh`. Without `GPU=` every queue trains on the first GPU.
+- **Two runs per GPU:** start a second queue with the same `GPU=`. Each run is locked while a queue
+  works on it, so every other queue takes the next free run, and only the last queue to finish
+  shuts the machine down.
+- **Speed:** `scripts/step_rate.py <run> ...` measures steps per second of runs that are training,
+  plus each GPU's memory and load.
 - **Watching training:** curves go to TensorBoard (`outputs/runs/<run>/train/tensorboard/`) and,
   with `TRAIN_OVERRIDES="logger=tensorboard_csv_wandb"`, to Weights & Biases.
 - **Disk:** every kept checkpoint is about 250 MB, so a 150k-step run keeps about 3.8 GB.
