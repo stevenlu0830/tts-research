@@ -231,6 +231,7 @@ Pilot: S vs G+ at 10 min              ███  W3
 Go/no-go decision                        ◆ end of W3: go if alignment works and run time is measured
 Main training grid                        ███████████████████  W4-W8
 Evaluation and statistics                         ███████████████  W6-W9
+Demo app (text to speech)                             ███     ███  W7 build, W9 trained models
 Write the thesis                                              ███████████████  W9-W12
 ```
 
@@ -288,7 +289,7 @@ third_party/
   Matcha-TTS/    # vendored Matcha-TTS source; local changes listed in third_party/README.md
 hi_fi_tts_v0/    # raw dataset download, git-ignored
 data/            # processed audio, filelists and caches from Phase 1, git-ignored
-checkpoints/     # pretrained + trained model files, git-ignored
+checkpoints/     # pretrained + trained model files; demo models in checkpoints/demo/ [Phase 9], git-ignored
 outputs/         # synthesised audio, checkpoints and logs per run (outputs/runs/<run>/), git-ignored
 ```
 

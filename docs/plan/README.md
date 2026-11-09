@@ -1,6 +1,6 @@
 # Implementation plan
 
-How the study in the [project README](../../README.md) gets built, in ten phases (0–9). Phases 0–4
+How the study in the [project README](../../README.md) gets built, in twelve phases (0–11). Phases 0–4
 run on the Mac and cost nothing. The GPU is rented only once the pipeline works end to end, so no
 money is spent finding bugs. Weeks match the 12-week timeline in the project README and assume
 roughly full-time work; part-time, stretch Phases 1–3 to about 4 weeks.
@@ -17,8 +17,10 @@ roughly full-time work; part-time, stretch Phases 1–3 to about 4 weeks.
 | [5. Pilot](#phase-5-pilot) | W3 | RunPod | Go/no-go decision, real time per run, step budget fixed | Not started |
 | [6. Main training grid](#phase-6-main-training-grid) | W4–W8 | RunPod | 50 runs done, each with test audio and metrics | Not started |
 | [7. Analysis](#phase-7-analysis) | W6–W9 | Mac | Final figures, slope tests, a verdict on H1–H3 | Not started |
-| [8. Listening test](#phase-8-listening-test) | — | — | — | Dropped |
-| [9. Writing](#phase-9-writing) | W9–W12 | Mac | Thesis submitted | Not started |
+| [8. Demo app](#phase-8-demo-app) | W7 (3–4 days) | Mac | The page plays a clip for every speaker, model and reference, using stand-in models | Not started |
+| [9. Demo with trained models](#phase-9-demo-with-trained-models) | W9 (1–2 days) | Mac | Every finished run plays from its trained model, with its test scores | Not started |
+| [10. Listening test](#phase-10-listening-test) | — | — | — | Dropped |
+| [11. Writing](#phase-11-writing) | W9–W12 | Mac | Thesis submitted | Not started |
 
 The main risks to the schedule are the speaker-balanced sampler and checkpoint selection in Phase 3,
 and alignment in Phase 5. Everything else is routine scripting.
@@ -272,7 +274,9 @@ Every few days, copy results back to the Mac and track GPU-hours spent against t
 waiting time to draft the Method chapter.
 
 **Done when:** all 50 runs have a selected checkpoint, test audio and metric rows. Runs that didn't
-converge are recorded, not deleted.
+converge are recorded, not deleted. Before any checkpoint is deleted, `run_queue.sh` exports the
+weights for the demo app (Phases 8 and 9): the selected checkpoint of every run, and every 10k-step
+checkpoint of the 10 seed-1 runs at 10 and 120 min.
 
 ### Expected training time
 
@@ -341,13 +345,162 @@ GPU-hours = 50 × ( steps / (steps per second × 3600) + 0.3 )
 
 **Done when:** each hypothesis has a verdict backed by a number with a confidence interval.
 
-## Phase 8: Listening test
+## Phase 8: Demo app
+
+A web page, run on the Mac, where you type any text, pick a target speaker and a model, and hear
+that model say it. It is not part of the study's results; it is a way to show them (to a supervisor,
+at the defence) and to listen to the models beyond the 100 fixed test sentences. It is split into two
+phases because the trained models only exist after Phase 6: this phase builds and tests the app with
+stand-in models during the Phase 6 waiting time, and [Phase 9](#phase-9-demo-with-trained-models)
+swaps in the trained ones.
+
+**What the page offers:**
+
+| Choice | Options |
+| --- | --- |
+| Text | Free text, up to about 500 characters, or a test sentence picked from a list |
+| Speaker | A, B or C |
+| Model | Independent, G3 or G+, each untrained or at 10, 30, 60 or 120 min (15 options), plus Matcha's pretrained VCTK model |
+| Advanced (hidden by default) | Seed, 10-minute subset, training step |
+| References (test sentences only) | The real recording and its vocoder-only copy |
+
+How a main-menu choice maps to a trained run (seed 1, first 10-minute subset, selected checkpoint):
+
+| Model | Speaker A | Speaker B | Speaker C |
+| --- | --- | --- | --- |
+| Independent at *N* min | `s_a_<NNN>_seed1` | `s_b_<NNN>_seed1` | `s_c_<NNN>_seed1` |
+| G3 at *N* min | `g3_<NNN>_seed1`, speaker ID of A | same model, ID of B | same model, ID of C |
+| G+ at *N* min | `gp_<NNN>_seed1`, speaker ID of A | same model, ID of B | same model, ID of C |
+
+`<NNN>` is the level in three digits (010, 030, 060, 120). That is 36 combinations served by 20 models
+(12 Independent, 4 G3, 4 G+).
+
+**Extra models and references,** most useful first:
+
+- **Untrained** (Phase 4), as a level of its own in each arm: the random-weight step-0 model
+  (`outputs/untrained/<arm>_010_seed1/step_0000000.ckpt`), the "learned nothing" floor. It is
+  already on the Mac.
+- **Real recording and vocoder-only copy** (Phase 2): they exist only for the fixed test sentences,
+  so picking a test sentence from the list fills the text box and adds two players next to the
+  model's clip: the speaker's own recording and its HiFi-GAN copy
+  (`outputs/eval_references/vocoder/`), the best any model here can reach.
+- **Matcha's pretrained VCTK model** (Phase 0, `checkpoints/pretrained/matcha_tts/matcha_vctk.ckpt`):
+  fully trained by Matcha's authors, so it shows what good Matcha output sounds like. It speaks with
+  VCTK's 108 speakers, not A, B or C, so choosing it swaps the speaker choice for a VCTK speaker
+  number, and the page says it cannot be compared with the targets on speaker likeness.
+- **Advanced options,** behind a switch so the main menu stays simple:
+  - *Seed:* 1 (default) or 2, the same run trained again from a different random start. Shows how
+    much a model changes from training randomness alone.
+  - *10-minute subset:* first (default) or second (`<arm>_010b_seed*`), the 10-minute models trained
+    on a different 10 minutes of audio. Shows whether *which* clips were used matters.
+  - *Pilot:* seed 0, only for S-A and G+ at 10 min, the two Phase 5 runs trained for 200k steps.
+  - *Training step:* the selected checkpoint (default) or any 10k-step checkpoint, to hear a model
+    learn over time. Only for the 10 seed-1 runs at 10 and 120 min (every arm and target at the two
+    extremes); keeping every step for all runs would take too much disk.
+- **If in scope after the pilot:** the 5-minute level and the pretrain-and-fine-tune stretch arm.
+  Their runs appear in `configs/runs.csv` if they are added, and the model table picks them up from
+  there, so nothing extra is built for them.
+
+Disk on the Mac, at about 73 MB per weights-only checkpoint: the selected checkpoint of all 52 runs
+is about 3.8 GB; every 10k-step checkpoint of the 10 runs above (15 per run at 150k steps) is about
+11 GB more.
+
+**Decisions:**
+
+- **Default: seed 1, first subset, selected checkpoint.** Seed-1 runs are trained first in Phase 6,
+  so they are ready earliest. Everything else is an advanced option.
+- **[Gradio](https://www.gradio.app/) for the page.** It is a Python library that builds a page with a
+  text box, menus and an audio player in a few dozen lines and calls the existing Python code
+  directly, so there is no separate JavaScript frontend or API server to write. It serves the page at
+  `http://localhost:7860`. Add it to `requirements.in` and regenerate `requirements.txt`; if that
+  changes the pinned torch or numpy versions, put Gradio in its own virtual environment instead.
+- **Local only.** No public share link: the models imitate real people's voices.
+- **On the Mac's CPU,** for the same reason as `synthesize.py` (Apple's GPU keeps memory for every
+  new input length). Phase 4 synthesized 1,800 clips on the CPU in a few minutes, so one sentence
+  takes well under a second.
+- **Exactly the study's synthesis settings,** so the page plays what was evaluated: the same text
+  conversion (`data_utils.phonemize`, espeak-ng via Matcha's `english_cleaners2`, then the
+  checkpoint's own cleaners) and the same fixed settings as `synthesize.py` (10 ODE steps,
+  temperature 0.667, speaking rate 1.0, HiFi-GAN with the denoiser). The noise seed comes from the
+  text, so the same sentence starts from the same noise in every model: differences you hear come
+  from the models, and generating twice gives the same audio. The VCTK model gets the same settings.
+
+**Steps:**
+
+1. **Share one synthesis function.** Move the body of `synthesize.py`'s loop into a function
+   (phonemes, speaker ID and seed in, waveform out) that both `synthesize.py` and the app call, so
+   the two cannot drift apart. `synthesize.py`'s output must not change (checked in step 5).
+2. **`export_demo_models.py`:** copy a checkpoint to `checkpoints/demo/` without the optimizer state:
+   about 73 MB instead of 250 MB, like the Phase 4 step-0 checkpoints. Keep what
+   `synthesize.load_model` reads (the weights and both sets of hyperparameters). For every run it
+   exports the selected checkpoint (from `select/best.txt`) as `<run>.ckpt`; for the 10 seed-1 runs
+   at 10 and 120 min it also exports every 10k-step checkpoint as `<run>/step_<N>.ckpt`. Test it now
+   on the stand-ins; in Phase 6 add it as the last step of `run_queue.sh`, so it runs on the pod
+   before any checkpoint can be deleted.
+3. **Model table** (`demo_models.py`, or inside the app): for every combination of speaker, arm,
+   level, seed, subset and step, the run name, speaker ID, checkpoint and status:
+   - *trained*, when the exported checkpoint exists;
+   - *stand-in*, the Phase 4 random-weight model of the same arm and target. It has the real model's
+     shape and speaker IDs, so all the wiring can be tested, but it outputs noise;
+   - *missing* otherwise (for example an advanced option whose run is not trained yet).
+
+   Built from `configs/runs.csv`, so runs added later appear without code changes. The untrained
+   level and the VCTK model are fixed entries.
+4. **`demo_app.py`,** the Gradio page:
+   - a text box with a few example sentences and a list of the target's test sentences, a speaker
+     choice (A, B, C, or a VCTK speaker number for the VCTK model), a model menu grouped by arm,
+     and an "Advanced" switch that shows the seed, subset and step menus (only the options that
+     exist for the chosen model);
+   - a Generate button, an audio player with a download button, and a line saying which run and
+     checkpoint step produced the clip and whether it is trained, a stand-in or untrained;
+   - when the text is a test sentence, two more players: the real recording and the vocoder-only
+     copy;
+   - models are loaded the first time they are chosen and the 20 most recently used are kept in
+     memory (about 1.5 GB); the vocoder is loaded once;
+   - long text is split into sentences, synthesized one at a time and joined with a short pause,
+     because Matcha was trained on 1–15 s clips and gets worse on much longer input;
+   - empty text, text over the limit, and text that espeak-ng turns into symbols the model doesn't
+     know (`data_utils.phonemes_are_valid`) give a message on the page, not a crash.
+5. **`demo_check.py`,** the test without a browser. It calls the same function as the Generate
+   button and checks that:
+   - every entry of the model table that is not *missing* returns audio, including the untrained
+     level and the VCTK model;
+   - each of the 3 targets' test sentences finds its real recording and vocoder-only copy;
+   - each bad input from step 4 returns its message;
+   - for 3 test sentences, the app's function and `synthesize.py` give the same waveform on the same
+     device, so the page plays exactly what the study evaluated.
+
+**Done when:** `demo_check.py` passes with the stand-in models, and the page opens at
+`http://localhost:7860` and plays a clip for any choice.
+
+## Phase 9: Demo with trained models
+
+The main menu needs only Phase 6's seed-1 runs (stages 1 and 2), so it can be switched over before
+Phase 6 ends; the advanced options fill in as the remaining runs finish.
+
+1. Copy `checkpoints/demo/` back to the Mac (about 15 GB in all; `run_queue.sh` exported each run's
+   checkpoints on the pod). Export any run it missed with `export_demo_models.py`.
+2. Show each model's test scores next to the audio, from `results/summary.csv`: WER, SIM, UTMOS,
+   and the "did not converge" label from Phase 7. A 10-minute Independent model that only produces
+   noise is then visibly a result, not a bug in the page. The untrained level shows the Phase 4
+   floor; the VCTK model has no scores on the targets.
+3. Rerun `demo_check.py`: every main-menu combination must now report *trained*, and every
+   advanced option whose run finished in Phase 6 too.
+
+Optional, cut first: a "compare" view that says one sentence with all 15 options of one speaker (or
+every 10k step of one run) side by side.
+
+**Done when:** `demo_check.py` passes with every finished run on trained models and nothing
+*missing* in the main menu, and listening to one sentence per arm at 120 min, each sounds like the
+chosen speaker.
+
+## Phase 10: Listening test
 
 Dropped in Phase 0: naturalness is measured with UTMOS only. If it comes back into scope, it needs
 ethics approval (start in Phase 5, approvals are slow), clips from the 10 and 30 min conditions with
 real recordings mixed in as anchors, and 15–20 listeners.
 
-## Phase 9: Writing
+## Phase 11: Writing
 
 Introduction and Method can be written during Phase 6, and Results during Phase 7. Weeks 11–12 are
 for Discussion, supervisor feedback and revisions.

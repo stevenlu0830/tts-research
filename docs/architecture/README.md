@@ -64,6 +64,11 @@ The pipeline, with the files each step reads (left) and writes (right):
 
  Phase 7: analysis (Mac)
  results/summary.csv ──► analysis/ notebooks (not written yet)
+
+ Phases 8–9: demo app (Mac, not written yet)
+ checkpoints/demo/ (weights-only checkpoints, exported on the pod by export_demo_models.py),
+ outputs/untrained/, matcha_vctk.ckpt, real and vocoder-only test clips
+               ──► demo_app.py: text + speaker + model ► audio at http://localhost:7860
 ```
 
 Three design choices run through all of it:
