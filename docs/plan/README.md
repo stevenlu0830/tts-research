@@ -263,25 +263,34 @@ pilot runs train side by side, one per GPU, so the pilot takes half the time.
 
 **Steps:**
 
-1. **Set up and run the smoke test.** Connect over SSH with agent forwarding (`ssh -A`, so `git clone`
-   can use your GitHub key); vast.ai opens a tmux session, so a dropped connection does not stop
-   anything. Then:
+1. **Set up and run the smoke test.** Connect with the instance's direct SSH command (under its
+   Connect button); vast.ai opens a tmux session, so a dropped connection does not stop anything.
+   Install the system packages:
 
    ```bash
-   apt-get update && apt-get install -y espeak-ng build-essential
+   apt-get update && apt-get install -y espeak-ng build-essential rsync
+   mkdir -p /workspace/tts
+   ```
+
+   From the Mac, in the repo folder, upload the code and the processed data together (about 4 GB).
+   Copying from the Mac means the rented machine never needs your GitHub login. The raw dataset,
+   outputs, checkpoints and the Mac's own environment and compiled files stay behind:
+
+   ```bash
+   rsync -avP -e "ssh -p <port>" --exclude .venv --exclude hi_fi_tts_v0 --exclude outputs \
+     --exclude checkpoints --exclude data/cache --exclude data/logs --exclude __pycache__ \
+     --exclude '*.so' --exclude '*.egg-info' --exclude .DS_Store ./ root@<ip>:/workspace/tts/
+   ```
+
+   Back on the instance:
+
+   ```bash
+   cd /workspace/tts
    pip install uv
-   git clone git@github.com:<you>/generic-tts-vs-independent-tts.git /workspace/tts && cd /workspace/tts
    uv venv --python 3.10 .venv && uv pip install --python .venv -r requirements.txt
    uv pip install --python .venv vastai   # lets run_queue.sh stop the instance when it finishes
    .venv/bin/wandb login
    bash scripts/phase0_check.sh           # also downloads the HiFi-GAN vocoder that synthesis uses
-   ```
-
-   From the Mac, upload the processed data (about 4 GB; port and IP are under the instance's Connect
-   button):
-
-   ```bash
-   rsync -avP -e "ssh -p <port>" data/wavs data/filelists root@<ip>:/workspace/tts/data/
    ```
 
    `nvidia-smi` must list both GPUs, and `.venv/bin/python scripts/smoke_test.py --gpu` must pass
