@@ -8,7 +8,6 @@ from typing import Any, Dict
 
 import torch
 from lightning import LightningModule
-from lightning.pytorch.utilities import grad_norm
 
 from matcha import utils
 from matcha.utils.utils import plot_tensor
@@ -202,4 +201,10 @@ class BaseLightningClass(LightningModule, ABC):
                 )
 
     def on_before_optimizer_step(self, optimizer):
-        self.log_dict({f"grad_norm/{k}": v for k, v in grad_norm(self, norm_type=2).items()})
+        # Study change: upstream logged every parameter's gradient norm through Lightning's grad_norm,
+        # which builds the total with torch.tensor(list of GPU tensors): ~300 GPU-to-CPU copies, each
+        # waiting for the GPU, on every step. That kept a 4090 at ~10% load. Only the total norm is
+        # logged now, computed on the GPU without waiting; training itself is unchanged.
+        grads = [p.grad for p in self.parameters() if p.grad is not None]
+        if grads:
+            self.log("grad_norm/total", torch.nn.utils.get_total_norm(grads, norm_type=2.0))

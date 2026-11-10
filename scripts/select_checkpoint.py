@@ -15,11 +15,14 @@ Outputs, in <out-root>/<run>/select/:
   selection.csv                                       one row per checkpoint, the chosen one marked
   best.txt                                            path of the chosen checkpoint
 Checkpoints already synthesized and scored are reused, so an interrupted selection resumes.
+With --interim it can run while the run is still training: it scores the checkpoints saved so far and
+writes select/interim.csv only, so the final selection still happens and reuses those scores.
 
 Usage: .venv/bin/python scripts/select_checkpoint.py --run s_a_010_seed1 [--limit N]
 """
 
 import argparse
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -70,10 +73,18 @@ def main():
     parser.add_argument("--limit", type=int, default=None, help="first N dev sentences per target (smoke test)")
     parser.add_argument("--device", default=None, help="device for scoring (default: the fastest available)")
     parser.add_argument("--synth-device", default=None, help="device for synthesis (default: cuda if available, else cpu)")
+    parser.add_argument(
+        "--interim",
+        action="store_true",
+        help="while the run is still training: score the checkpoints saved so far and write select/interim.csv only, "
+        "never selection.csv or best.txt (the final selection reuses these scores)",
+    )
     args = parser.parse_args()
 
     run_dir = Path(args.out_root) / args.run
     ckpts = sorted((run_dir / "train" / "checkpoints").glob("step_*.ckpt"))
+    if args.interim:  # a checkpoint written in the last 2 minutes may still be being saved
+        ckpts = [c for c in ckpts if time.time() - c.stat().st_mtime > 120]
     if not ckpts:
         raise SystemExit(f"no step_*.ckpt in {run_dir / 'train' / 'checkpoints'}")
     sents = syn.sentences(args.run, "dev", args.limit)
@@ -87,6 +98,13 @@ def main():
 
     table = pd.DataFrame(rows)
     best = choose(table)
+    if args.interim:
+        table["best_so_far"] = table.index == best
+        table.to_csv(run_dir / "select" / "interim.csv", index=False, float_format="%.6g")
+        print(table.drop(columns="ckpt").round(4).to_string(index=False))
+        print(f"\nBest so far: step {table.loc[best, 'step']} (dev WER {table.loc[best, 'dev_wer']:.3f}); "
+              "interim only, nothing selected")
+        return
     table["selected"] = table.index == best
     table["converged"] = table.loc[best, "dev_wer"] <= NOT_CONVERGED_WER
     table.to_csv(run_dir / "select" / "selection.csv", index=False, float_format="%.6g")

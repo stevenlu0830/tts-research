@@ -23,6 +23,7 @@ below so the thesis can report exactly what differs from the original.
 | `matcha/train.py` | Seed when `seed` is set, not only when it is non-zero | Upstream's `if cfg.get("seed")` skipped seeding for seed 0, the seed of the two pilot runs |
 | `matcha/train.py` | `trainer.fit(..., weights_only=False)` | Resuming from `last.ckpt` failed on PyTorch >= 2.6 for the same reason as the `cli.py` fix above; these are checkpoints the training itself wrote |
 | `matcha/models/baselightningmodule.py` | Stopped logging `step` as a metric; validation images use `global_step` instead of `current_epoch` | Phase 3 counts training in steps. Matcha's own `step` value is logged before the optimizer step, so it is one behind Lightning's and named the step-10000 checkpoint `step_0009999` |
+| `matcha/models/baselightningmodule.py` | `on_before_optimizer_step` logs only the total gradient norm (`grad_norm/total`, via `torch.nn.utils.get_total_norm`) instead of every parameter's norm through Lightning's `grad_norm` | Lightning's `grad_norm` builds the total with `torch.tensor(list of GPU tensors)`: about 300 GPU-to-CPU copies per step, each waiting for the GPU. In the Phase 5 pilot this held two RTX 4090s at 5–15% load and 2.7 steps per second. Logging only; the weights are updated exactly as before |
 | `matcha/utils/utils.py` | `save_figure_to_numpy` uses `canvas.buffer_rgba()` | matplotlib 3.10 removed `canvas.tostring_rgb()`, which crashed the first validation |
 
 Counting training in steps needs no code change: the run configs written by `scripts/make_grid.py`
