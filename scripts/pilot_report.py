@@ -184,8 +184,17 @@ def end_label(ax, x, y, text):
     ax.annotate(text, (x, y), xytext=(5, 0), textcoords="offset points", va="center", fontsize=8, color=TEXT)
 
 
+def step_axis(ax, ylabel):
+    """Every panel gets both axis labels and its own tick labels, with steps marked every 20k."""
+    ax.set_xlim(0, 225)
+    ax.set_xticks(range(0, 201, 20))
+    ax.set_xlabel("training step (thousands)")
+    ax.set_ylabel(ylabel)
+    ax.tick_params(labelbottom=True, labelleft=True)
+
+
 def plot_dev(dev, selected, ref):
-    fig, axes = plt.subplots(2, 3, figsize=(10.5, 5.8), sharex=True, sharey="row")
+    fig, axes = plt.subplots(2, 3, figsize=(10.5, 6.6), sharex=True, sharey="row")
     for j, target in enumerate(TARGETS):
         for i, (col, scale, label) in enumerate([("dev_wer", 100, "dev WER (%)"), ("dev_sim", 1, "dev SIM (WavLM)")]):
             ax = axes[i, j]
@@ -200,13 +209,9 @@ def plot_dev(dev, selected, ref):
                 sel = g[g["step"] == selected[arm]]
                 ax.plot(sel["step"] / 1000, sel[col] * scale, "o", ms=9, mfc="none", mec=TEXT, mew=1.1, zorder=4)
                 end_label(ax, x.iloc[-1], y.iloc[-1], arm)
-            if j == 0:
-                ax.set_ylabel(label)
             if i == 0:
                 ax.set_title(f"Target {target}" + (" (S-A and G+)" if target == "A" else " (G+ only)"))
-            if i == 1:
-                ax.set_xlabel("training step (thousands)")
-            ax.set_xlim(0, 225)
+            step_axis(ax, label)
     handles = [plt.Line2D([], [], color=COLORS[a], lw=1.6, marker="o", ms=3.2, label=a) for a in RUNS]
     handles += [plt.Line2D([], [], color=REF, lw=1, ls=(0, (4, 3)), label="vocoder-only (test set)"),
                 plt.Line2D([], [], ls="none", marker="o", ms=9, mfc="none", mec=TEXT, label="selected checkpoint")]
@@ -237,10 +242,8 @@ def plot_losses(losses):
         end_label(axes[1], val.index[-1] / 1000, val["loss/val_epoch"].iloc[-1], arm)
     axes[0].set_title("Training loss (mean per 2k steps)")
     axes[1].set_title("Validation loss (dev sentences, every 2k steps)")
-    axes[0].set_ylabel("loss (duration + prior + diffusion)")
     for ax in axes:
-        ax.set_xlabel("training step (thousands)")
-        ax.set_xlim(0, 225)
+        step_axis(ax, "loss (duration + prior + diffusion)")
     handles = [plt.Line2D([], [], color=COLORS[a], lw=1.6, label=a) for a in RUNS]
     fig.legend(handles=handles, loc="upper center", ncol=2, bbox_to_anchor=(0.5, 1.0))
     fig.tight_layout(rect=(0, 0, 1, 0.9))
