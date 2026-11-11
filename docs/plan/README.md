@@ -256,7 +256,7 @@ pilot runs train side by side, one per GPU, so the pilot takes half the time.
 - **Max CUDA 12.8 or newer**: `requirements.txt` installs PyTorch 2.8 built for CUDA 12.8.
 - **Disk: 100 GB.** It is fixed when the instance is created and cannot be grown later. The two
   200k-step pilot runs keep about 10 GB of checkpoints. The Python environment, data and evaluation
-  models take about 25 GB. Phase 6 needs about 250 GB, so it gets its own instance (see step 5).
+  models take about 25 GB. Phase 6 needs about 300 GB, so it gets its own instance (see step 5).
 - vast.ai's **PyTorch template** with direct SSH. Add your SSH public key to vast.ai before creating
   the instance.
 - Check the live price before renting. The cost estimates below assume $0.30–0.60 per GPU-hour.
@@ -349,7 +349,7 @@ pilot runs train side by side, one per GPU, so the pilot takes half the time.
    `pilot_report.py` needs (a few MB).
 5. **Destroy the instance**; do not just stop it. A stopped vast.ai instance is still billed for its
    disk, and it restarts only if nobody else has rented its GPUs in the meantime. Phase 6 rents a
-   fresh 2× 4090 instance with about 250 GB of disk and repeats step 1. That takes about 30 minutes.
+   fresh 2× 4090 instance with about 300 GB of disk and repeats step 1. That takes about 30 minutes.
 6. **Write the pilot report** on the Mac: `.venv/bin/python scripts/pilot_report.py` writes
    `reports/pilot.md` with the figures in `reports/pilot/`: dev WER and SIM per checkpoint, loss
    curves, S-A against G+ on target A's test set, the go/no-go checks and the step budget.
@@ -415,8 +415,12 @@ Run in priority order, so that a budget or time cut still leaves a complete stor
 4. The second 10-minute subset.
 5. The stretch arm, if in scope.
 
-Run it on a fresh 2× RTX 4090 vast.ai instance with about 250 GB of disk and at least 32 CPU cores,
-set up as in Phase 5 step 1. Start four queues, two per GPU, all on the same `configs/queue.txt`.
+Run it on a fresh 2× RTX 4090 vast.ai instance with about 300 GB of disk, at least 32 CPU cores and
+at least 64 GB of RAM, set up as in Phase 5 step 1. The disk, estimated from the pilot's file sizes:
+about 175 GB of checkpoints (15 per run plus `last.ckpt`, 210–240 MB each, none deleted), 20 GB of
+dev clips kept by checkpoint selection, 16 GB of demo models, 5 GB of test audio and logs, and 25 GB
+for the environment, data and evaluation models: about 240 GB, so 250 GB would leave too little room
+(it cannot be grown later, and a full disk crashes all four runs at their next checkpoint). Start four queues, two per GPU, all on the same `configs/queue.txt`.
 From the Mac, each in its own tmux window on the instance:
 
 ```bash
@@ -432,14 +436,23 @@ runs at 23.8 of 24.6 GB): a queue whose GPU already trains one takes the next S 
 returns to the skipped run afterwards. The last queue to finish stops the instance. Add
 `TRAIN_OVERRIDES="logger=tensorboard_csv_wandb"` to send the curves to W&B as well.
 
-Every day or two, copy `results/` back to the Mac and track GPU-hours spent against the budget. A
+Every day or two, copy `results/` and `checkpoints/demo/` back to the Mac (on the Mac, in the repo
+folder) and track GPU-hours spent against the budget:
+
+```bash
+rsync -avP -e "ssh -p <port>" root@<ip>:/workspace/tts/results/ results/
+rsync -avP -e "ssh -p <port>" root@<ip>:/workspace/tts/checkpoints/demo/ checkpoints/demo/
+```
+ A
 stopped instance restarts only if its GPUs are still free, so results left only on its disk can be
 out of reach for a while. Use the waiting time to draft the Method chapter.
 
 **Done when:** all 50 runs have a selected checkpoint, test audio and metric rows. Runs that didn't
 converge are recorded, not deleted. Before any checkpoint is deleted, `run_queue.sh` exports the
 weights for the demo app (Phases 8 and 9): the selected checkpoint of every run, and every 10k-step
-checkpoint of the 10 seed-1 runs at 10 and 120 min.
+checkpoint of the 10 seed-1 runs at 10 and 120 min. This is `scripts/export_demo_models.py`, run for
+each run after evaluation and before `collect_results.py` marks it done (added before Phase 6
+started; see [Phase 8](#phase-8-demo-app) step 2).
 
 ### Expected training time
 
@@ -593,9 +606,11 @@ is about 3.8 GB; every 10k-step checkpoint of the 10 runs above (15 per run at 1
    about 73 MB instead of 250 MB, like the Phase 4 step-0 checkpoints. Keep what
    `synthesize.load_model` reads (the weights and both sets of hyperparameters). For every run it
    exports the selected checkpoint (from `select/best.txt`) as `<run>.ckpt`; for the 10 seed-1 runs
-   at 10 and 120 min it also exports every 10k-step checkpoint as `<run>/step_<N>.ckpt`. Test it now
-   on the stand-ins; in Phase 6 add it as the last step of `run_queue.sh`, so it runs on the pod
-   before any checkpoint can be deleted.
+   at 10 and 120 min it also exports every 10k-step checkpoint as `<run>/step_<N>.ckpt`.
+   **Done before Phase 6** (2026-11-11), so it runs on the pod before any checkpoint can be
+   deleted: `run_queue.sh` calls it for each run after evaluation, and `smoke_test.py` checks it.
+   The two pilot models are exported on the Mac (73 and 84 MB); audio synthesized from them is
+   identical, sample for sample, to audio from the full training checkpoints.
 3. **Model table** (`demo_models.py`, or inside the app): for every combination of speaker, arm,
    level, seed, subset and step, the run name, speaker ID, checkpoint and status:
    - *trained*, when the exported checkpoint exists;
@@ -637,7 +652,7 @@ is about 3.8 GB; every 10k-step checkpoint of the 10 runs above (15 per run at 1
 The main menu needs only Phase 6's seed-1 runs (stages 1 and 2), so it can be switched over before
 Phase 6 ends; the advanced options fill in as the remaining runs finish.
 
-1. Copy `checkpoints/demo/` back to the Mac (about 15 GB in all; `run_queue.sh` exported each run's
+1. Copy `checkpoints/demo/` back to the Mac (about 16 GB in all; `run_queue.sh` exported each run's
    checkpoints on the pod). Export any run it missed with `export_demo_models.py`.
 2. Show each model's test scores next to the audio, from `results/summary.csv`: WER, SIM, UTMOS,
    and the "did not converge" label from Phase 7. A 10-minute Independent model that only produces

@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Phase 3: take every unfinished run from its config to a row of metrics.
 #
-# For each run: train -> select checkpoint -> synthesize the test set -> evaluate -> collect results.
+# For each run: train -> select checkpoint -> synthesize the test set -> evaluate -> export the demo
+# models -> collect results.
 #   train     matcha/train.py with configs/experiment/<run>.yaml; resumes from last.ckpt if one exists
 #   select    scripts/select_checkpoint.py: dev WER at every kept checkpoint, best one chosen
 #   test      scripts/synthesize.py: the test sentences from the chosen checkpoint
 #   evaluate  scripts/evaluate.py: every metric, one row per test clip
+#   export    scripts/export_demo_models.py: weights-only copies for the demo app into checkpoints/demo/
 #   collect   scripts/collect_results.py: small result files into results/<run>/, then DONE
 # Each step leaves a marker, so a rerun (after a crash, or on a restarted machine) picks up where it
 # stopped. Runs with results/<run>/DONE are skipped. A run that fails is reported and the queue moves
@@ -31,6 +33,7 @@
 #   GPU=N                     the GPU this queue uses for every step (sets CUDA_VISIBLE_DEVICES)
 #   OUT_ROOT=outputs/runs     checkpoints, audio and logs (outputs/runs/<run>/queue.log)
 #   RESULTS=results           small result files to copy back to the Mac
+#   DEMO=checkpoints/demo     weights-only models for the demo app, also to copy back to the Mac
 #   PYTHON=.venv/bin/python
 #   TRAIN_OVERRIDES="..."     extra Hydra overrides for every run, e.g. "logger=tensorboard_csv_wandb"
 #   LIMIT=N                   only the first N dev and test sentences per target (smoke test only)
@@ -45,6 +48,7 @@ cd "$(dirname "$0")/.."
 
 OUT_ROOT=${OUT_ROOT:-outputs/runs}
 RESULTS=${RESULTS:-results}
+DEMO=${DEMO:-checkpoints/demo}
 PYTHON=${PYTHON:-.venv/bin/python}
 TRAIN_OVERRIDES=${TRAIN_OVERRIDES:-}
 LIMIT=${LIMIT:-}
@@ -215,6 +219,11 @@ EOF
     say "$run: evaluating"
     "$PYTHON" scripts/evaluate.py --clips "$dir/test" --sentences "$dir/test/sentences.tsv" --out "$dir/metrics.csv"
   fi
+
+  # Before the run is marked DONE, so every finished run has its demo models. Already exported
+  # files are skipped, so this is quick on a rerun.
+  say "$run: exporting the models for the demo app"
+  "$PYTHON" scripts/export_demo_models.py --run "$run" --out-root "$OUT_ROOT" --dest "$DEMO"
 
   say "$run: collecting results"
   "$PYTHON" scripts/collect_results.py --run "$run" --out-root "$OUT_ROOT" --results "$RESULTS"

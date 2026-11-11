@@ -293,7 +293,7 @@ third_party/
   Matcha-TTS/    # vendored Matcha-TTS source; local changes listed in third_party/README.md
 hi_fi_tts_v0/    # raw dataset download, git-ignored
 data/            # processed audio, filelists and caches from Phase 1, git-ignored
-checkpoints/     # pretrained + trained model files; demo models in checkpoints/demo/ [Phase 9], git-ignored
+checkpoints/     # pretrained + trained model files; demo models in checkpoints/demo/ [exported in Phase 6], git-ignored
 outputs/         # synthesised audio, checkpoints and logs per run (outputs/runs/<run>/), git-ignored
 ```
 
@@ -355,7 +355,8 @@ process ends.
 `make_grid.py` joins the run table (`configs/runs.csv`) with the shared recipe
 (`configs/training.yaml`) into one Hydra config per run. `run_queue.sh` then takes every unfinished
 run from config to metrics: train, choose the checkpoint with the lowest dev WER, synthesize the
-test sentences, evaluate them and copy the small result files into `results/<run>/`.
+test sentences, evaluate them, export weights-only copies of its models for the demo app into
+`checkpoints/demo/` and copy the small result files into `results/<run>/`.
 
 ```bash
 .venv/bin/python scripts/make_grid.py      # configs/experiment/<run>.yaml (52) and configs/queue.txt
@@ -381,10 +382,11 @@ bash scripts/run_queue.sh pilot_s_a_010_seed0 pilot_gp_010_seed0   # or named ru
   plus each GPU's memory and load.
 - **Watching training:** curves go to TensorBoard (`outputs/runs/<run>/train/tensorboard/`) and,
   with `TRAIN_OVERRIDES="logger=tensorboard_csv_wandb"`, to Weights & Biases.
-- **Disk:** every kept checkpoint is about 250 MB, so a 150k-step run keeps about 3.8 GB.
+- **Disk:** every kept checkpoint is 210-240 MB, so a 150k-step run keeps about 3.5 GB; none is
+  deleted. The demo export adds 70-80 MB per exported checkpoint (about 16 GB for all 52 runs).
 
 The scripts can also be run one at a time (`--help` on each): `select_checkpoint.py --run <run>`,
-`synthesize.py --run <run>` and `collect_results.py --run <run>`.
+`synthesize.py --run <run>`, `export_demo_models.py --run <run>` and `collect_results.py --run <run>`.
 
 ### Untrained baseline (Phase 4)
 

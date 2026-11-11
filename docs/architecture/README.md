@@ -55,7 +55,8 @@ The pipeline, with the files each step reads (left) and writes (right):
                      2. select_checkpoint.py  dev WER + SIM per checkpoint ► outputs/runs/<run>/select/best.txt
                      3. synthesize.py      test sentences ► outputs/runs/<run>/test/
                      4. evaluate.py        every metric   ► outputs/runs/<run>/metrics.csv
-                     5. collect_results.py small files    ► results/<run>/, results/summary.csv
+                     5. export_demo_models.py weights only ► checkpoints/demo/<run>.ckpt (+ <run>/step_*.ckpt)
+                     6. collect_results.py small files    ► results/<run>/, results/summary.csv
 
  Phase 4: untrained baseline (Mac)
  configs/experiment/<arm>_010_seed{1,2}.yaml
@@ -70,7 +71,7 @@ The pipeline, with the files each step reads (left) and writes (right):
  results/summary.csv ──► analysis/ notebooks (not written yet)
 
  Phases 8–9: demo app (Mac, not written yet)
- checkpoints/demo/ (weights-only checkpoints, exported on the pod by export_demo_models.py),
+ checkpoints/demo/ (weights-only checkpoints, exported on the pod by run_queue.sh),
  outputs/untrained/, matcha_vctk.ckpt, real and vocoder-only test clips
                ──► demo_app.py: text + speaker + model ► audio at http://localhost:7860
 ```

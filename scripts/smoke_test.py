@@ -12,7 +12,8 @@ runs use. The audio is expected to be noise after 300 steps; this tests the plum
 Checks, per run:
   1. the training loss falls (mean of the last 5 logged steps below the first 5);
   2. checkpoints exist at steps 100, 200 and 300, and one was selected by dev WER;
-  3. results/<run>/summary.csv has a metric row for all targets with WER, SIM, UTMOS and MCD.
+  3. the demo models were exported (selected and every step), at under half the size;
+  4. results/<run>/summary.csv has a metric row for all targets with WER, SIM, UTMOS and MCD.
 
 With --gpu, training runs on the GPU in mixed precision (16-mixed), as the real runs do, instead of
 on the CPU in 32-bit; run it this way on the rented GPU machine before the pilot.
@@ -92,6 +93,15 @@ def check_run(run):
     chosen = selection.loc[selection["selected"], "step"].tolist()
     checks.append(("checkpoints kept and one selected", found == expected and len(chosen) == 1, f"{found}, selected step {chosen}"))
 
+    # Both smoke runs are seed-1 runs at 10 min, so every kept checkpoint is exported as well.
+    demo = du.repo_path(SMOKE / "demo")
+    exported = sorted(p.name for p in (demo / run).glob("step_*.ckpt"))
+    selected = demo / f"{run}.ckpt"
+    full_mb = (train / "checkpoints" / expected[-1]).stat().st_size / 1e6
+    slim_mb = selected.stat().st_size / 1e6 if selected.exists() else 0
+    ok = exported == expected and selected.exists() and slim_mb < full_mb / 2
+    checks.append(("demo models exported", ok, f"{run}.ckpt {slim_mb:.0f} MB (training checkpoint {full_mb:.0f} MB), steps {exported}"))
+
     summary = pd.read_csv(du.repo_path(SMOKE / "results" / run / "summary.csv"))
     row = summary[summary["speaker"] == "all"]
     cols = ["wer_hubert", "wer_whisper", "sim_wavlm", "sim_ecapa", "utmos", "mcd", "log_f0_rmse"]
@@ -124,6 +134,7 @@ def main():
         **os.environ,
         "OUT_ROOT": str(SMOKE / "runs"),
         "RESULTS": str(SMOKE / "results"),
+        "DEMO": str(SMOKE / "demo"),  # never the real checkpoints/demo/: its files would look exported
         "LIMIT": str(LIMIT),
         "SHUTDOWN": "0",
         "TRAIN_OVERRIDES": " ".join(overrides),
