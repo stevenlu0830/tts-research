@@ -62,6 +62,10 @@ The pipeline, with the files each step reads (left) and writes (right):
                ──► untrained_baseline.py: random weights ► synthesize.py ► evaluate.py
                                                       ───► reports/untrained_baseline.md + CSVs
 
+ Phase 5: pilot (GPU, then Mac)
+ run_queue.sh pilot_s_a_010_seed0 pilot_gp_010_seed0 ► results/pilot_*/ (copied back)
+               ──► pilot_report.py  ───────────────────────► reports/pilot.md + figures in reports/pilot/
+
  Phase 7: analysis (Mac)
  results/summary.csv ──► analysis/ notebooks (not written yet)
 
@@ -113,12 +117,13 @@ settings, and `select_checkpoint.py` and `untrained_baseline.py` reuse `synthesi
 | File | What it does |
 | --- | --- |
 | [scripts/make_grid.py](../../scripts/make_grid.py) | Joins `configs/runs.csv` with `configs/training.yaml` into one Hydra config per run in `configs/experiment/`, and writes the run order to `configs/queue.txt`. |
-| [scripts/run_queue.sh](../../scripts/run_queue.sh) | The driver on the GPU machine. For each unfinished run: train, select a checkpoint, synthesize the test set, evaluate, collect results. Each step leaves a marker so reruns resume; a lock file lets several queues share the list (one per GPU with `GPU=0`/`GPU=1`, or two on one GPU); optionally stops the vast.ai or RunPod machine at the end. |
-| [scripts/select_checkpoint.py](../../scripts/select_checkpoint.py) | Synthesizes the dev sentences at every saved checkpoint, scores dev WER and SIM, and picks the lowest WER (ties: higher SIM, then earlier step). Writes `select/selection.csv` and `select/best.txt`. |
+| [scripts/run_queue.sh](../../scripts/run_queue.sh) | The driver on the GPU machine. For each unfinished run: train, select a checkpoint, synthesize the test set, evaluate, collect results. Each step leaves a marker so reruns resume; a lock file lets several queues share the list (Phase 6: two per GPU, with `GPU=0` and `GPU=1`). Two multi-speaker runs (G3, G+) never share a GPU, because together they nearly fill a 4090's memory: a queue whose GPU already trains one takes the next S run instead and comes back for the skipped run later. Optionally stops the vast.ai or RunPod machine when the last queue finishes. |
+| [scripts/select_checkpoint.py](../../scripts/select_checkpoint.py) | Synthesizes the dev sentences at every saved checkpoint, scores dev WER and SIM, and picks the lowest WER (ties: higher SIM, then earlier step). Writes `select/selection.csv` and `select/best.txt`. With `--interim` it scores the checkpoints saved so far while the run still trains and writes only `select/interim.csv`. |
 | [scripts/synthesize.py](../../scripts/synthesize.py) | Turns a run's test (or dev) sentences into audio from one checkpoint with fixed settings: same sampling steps, temperature, speaking rate and a fixed noise seed per sentence, through the frozen HiFi-GAN. |
 | [scripts/collect_results.py](../../scripts/collect_results.py) | Copies a finished run's small files (config, loss curves, checkpoint selection, per-clip metrics) into `results/<run>/`, adds its summary rows to `results/summary.csv`, and writes `DONE`. |
 | [scripts/smoke_test.py](../../scripts/smoke_test.py) | Runs the whole Phase 3 chain on the CPU (or, with `--gpu`, on the GPU in mixed precision) with 2-minute data slices and 300 steps, and checks the loss falls, checkpoints exist and metrics come out. Exit code 0 means Phase 3 is done. |
 | [scripts/step_rate.py](../../scripts/step_rate.py) | Phase 5: measures the steps per second of runs that are training right now, and each GPU's memory and load. |
+| [scripts/pilot_report.py](../../scripts/pilot_report.py) | Phase 5, on the Mac: reads the two pilot runs' results and per-checkpoint dev scores, draws the dev WER/SIM curves, loss curves and S-A vs G+ test comparison (with bootstrap intervals), checks go/no-go, and derives the step budget. Writes `reports/pilot.md` and `reports/pilot/`. |
 | [scripts/untrained_baseline.py](../../scripts/untrained_baseline.py) | Builds the 10 main 10-minute runs' models with random weights, exactly as training starts them, saves each as a step-0 checkpoint, and sends them through `synthesize.py` and `evaluate.py`. Writes `reports/untrained_baseline.md` and `reports/untrained_baseline/*.csv`, the floor of every metric and the rule for "did not converge"; exit code 0 means Phase 4 is done. |
 | [scripts/phase0_check.sh](../../scripts/phase0_check.sh) | Setup check from Phase 0: synthesizes one sentence with the pretrained Matcha VCTK model and HiFi-GAN to prove the install works. |
 

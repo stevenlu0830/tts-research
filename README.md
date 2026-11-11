@@ -114,8 +114,9 @@ extra-speaker pool stay fixed.
 | **G+**: generic + pool | A + B + C at the level, plus 7 pool speakers × 2 h | Learned speaker-ID embedding | 4 |
 | **Total** | | | 20 per seed, 40 with 2 seeds |
 
-- **Optional 5 min level:** added if the pilot shows G+ still works at 10 min, to find where it
-  breaks.
+- **No 5 min level:** it was optional, to find where the models break below 10 min. The pilot
+  showed that even S is intelligible at 10 min, and the level was not added: the study covers 10 to
+  120 min, and a breakdown below 10 min is left as a limitation.
 - **Stretch arm (if time allows):** pretrain on the pool, then fine-tune per target. This is the
   method used in practice and answers the obvious examiner question.
 
@@ -159,8 +160,9 @@ speaker conditioning differ between arms.
 - **Vocoder:** one pretrained universal HiFi-GAN, frozen and shared by every arm. It is the only
   pretrained component and is identical everywhere; this is stated as a limitation.
 - **Not VITS:** it trains its own vocoder end to end, takes far longer and struggles with small data.
-- **Step budget:** every model gets the same steps, batch size and learning-rate schedule. The step
-  count is set after the pilot, expected at 100–150k.
+- **Step budget:** every model gets the same steps, batch size and learning-rate schedule: 150k
+  steps, fixed by the pilot ([reports/pilot.md](reports/pilot.md)). S-A's dev curves flattened by
+  50k; G+'s similarity kept improving until about 150k.
 - **Sampling in G3 and G+:** speaker-balanced batches, so a 10 min target is not drowned out by the
   14 h pool. A specialized model still sees its speaker about 3× more often per step than G3 does;
   the thesis reports this.
@@ -205,17 +207,17 @@ about 1.35, MCD 17–19 dB): [reports/untrained_baseline.md](reports/untrained_b
 
 ## Compute and resources
 
-The full grid needs roughly 200–300 GPU-hours on NVIDIA cards: one vast.ai instance with two RTX
-4090s, so about 4–7 days of running time. Rented, that is about $70–180 plus disk. The per-run time is an estimate, and the pilot measures the real
-figure.
+The full grid runs on one vast.ai instance with two RTX 4090s, four runs at a time (two per GPU).
+The pilot measured the speed: about 5.5 days of running time, 6.6 with a margin for reruns, and
+about $125–150 plus disk.
 
-| Item | Estimate |
+| Item | Measured in the pilot |
 | --- | --- |
-| Runs | 40 main (20 configurations × 2 seeds), about 10 for the second 10 min subset, 2 pilot |
-| Time per run | 4–8 h on one RTX 4090 or A100 at 100–150k steps |
-| Total GPU time | about 200–300 GPU-hours |
-| Cloud cost | about $70–180 at $0.30–0.60 per GPU-hour, plus disk |
-| Disk | about 150 GB: 41 GB dataset archive plus checkpoints, pruned to the best 3 per run |
+| Runs | 40 main (20 configurations × 2 seeds), 10 for the second 10 min subset, 2 pilot (done) |
+| Time per run | about 10.5 h at 150k steps while sharing a GPU with a second run (4.1 steps per second) |
+| Total instance time | about 132 hours (≈ 265 GPU-hours) |
+| Cloud cost | about $125, $150 with the margin, at $0.95 per hour for both GPUs, plus disk |
+| Disk | about 250 GB on the instance: every run keeps 15 checkpoints of 250 MB (≈ 190 GB in all) |
 
 A laptop without an NVIDIA GPU can handle data preparation, all evaluation, plotting and a short
 training smoke test, but not the 40-run grid. Every tool listed here is open source.
@@ -264,6 +266,8 @@ The proposal's open questions, as answered in Phase 0:
 | Human listening test | Not run; naturalness is measured with UTMOS only. |
 | Pretrain-and-fine-tune stretch arm | Undecided; it is the first item cut if GPU time runs short. |
 | Start date and submission deadline | Open; these fix the 12-week timeline to the calendar. |
+| Step budget (decided in the Phase 5 pilot) | 150k steps for every main run; the pilot passed the go criterion. |
+| 5-minute level (decided after the pilot) | Not added; the grid stays at 10, 30, 60 and 120 min. |
 
 ## Repository
 
@@ -368,9 +372,11 @@ bash scripts/run_queue.sh pilot_s_a_010_seed0 pilot_gp_010_seed0   # or named ru
   the `vastai` tool and refuses to start without it.
 - **Two GPUs:** start one queue per GPU, `GPU=0 bash scripts/run_queue.sh` and
   `GPU=1 bash scripts/run_queue.sh`. Without `GPU=` every queue trains on the first GPU.
-- **Two runs per GPU:** start a second queue with the same `GPU=`. Each run is locked while a queue
-  works on it, so every other queue takes the next free run, and only the last queue to finish
-  shuts the machine down.
+- **Two runs per GPU:** start a second queue with the same `GPU=` (Phase 6 runs four queues). Each
+  run is locked while a queue works on it, so every other queue takes the next free run, and only
+  the last queue to finish shuts the machine down. Two multi-speaker runs (G3, G+) never train on
+  the same GPU, since together they nearly fill a 4090's 24 GB: the queue takes the next S run
+  instead and comes back for the skipped one later.
 - **Speed:** `scripts/step_rate.py <run> ...` measures steps per second of runs that are training,
   plus each GPU's memory and load.
 - **Watching training:** curves go to TensorBoard (`outputs/runs/<run>/train/tensorboard/`) and,
@@ -391,6 +397,19 @@ training starts them, before any step, and scores their test sentences with the 
 metrics as trained runs. It writes `reports/untrained_baseline.md` (the floor of every metric and
 the rule for "did not converge") with per-clip CSVs in `reports/untrained_baseline/`; checkpoints
 and audio go to `outputs/untrained/` (git-ignored). Each step is skipped when its output exists.
+
+### Pilot (Phase 5)
+
+The pilot trains S-A and G+ at 10 min for 200k steps on the GPU machine (commands in the
+[plan](docs/plan/README.md#phase-5-pilot)). Back on the Mac, with its results copied back:
+
+```bash
+.venv/bin/python scripts/pilot_report.py   # reports/pilot.md + figures in reports/pilot/
+```
+
+It draws dev WER and SIM per checkpoint, the loss curves and S-A against G+ on target A's test set,
+checks go/no-go and derives the step budget. While a run is still training,
+`select_checkpoint.py --run <run> --interim` scores the checkpoints saved so far.
 
 ### Dependencies
 

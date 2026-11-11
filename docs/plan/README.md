@@ -14,7 +14,7 @@ roughly full-time work; part-time, stretch Phases 1–3 to about 4 weeks.
 | [2. Evaluation pipeline](#phase-2-evaluation-pipeline) | W2 | Mac | Reference scores on real recordings look sane | Done |
 | [3. Training harness](#phase-3-training-harness) | W2–W3 | Mac | One command takes a config all the way to a row of metrics | Done |
 | [4. Untrained baseline](#phase-4-untrained-baseline) | W3 (1 day) | Mac | Every metric has an untrained-model floor | Done |
-| [5. Pilot](#phase-5-pilot) | W3 | vast.ai | Go/no-go decision, real time per run, step budget fixed | Not started |
+| [5. Pilot](#phase-5-pilot) | W3 | vast.ai | Go/no-go decision, real time per run, step budget fixed | Done |
 | [6. Main training grid](#phase-6-main-training-grid) | W4–W8 | vast.ai | 50 runs done, each with test audio and metrics | Not started |
 | [7. Analysis](#phase-7-analysis) | W6–W9 | Mac | Final figures, slope tests, a verdict on H1–H3 | Not started |
 | [8. Demo app](#phase-8-demo-app) | W7 (3–4 days) | Mac | The page plays a clip for every speaker, model and reference, using stand-in models | Not started |
@@ -156,9 +156,9 @@ seeded; matplotlib 3.10 broke the validation plots); all are in `third_party/REA
 
 For the pilot (Phase 5):
 
-- `configs/training.yaml` holds the step budget: 150k for main runs (a placeholder) and 200k for the
-  two pilot runs, so the point where dev WER stops improving falls inside them. Set `max_steps` to
-  about 1.5× that point, as a multiple of 10k, and rerun `make_grid.py`.
+- `configs/training.yaml` holds the step budget: 150k for main runs, confirmed by the pilot
+  ([Phase 5 result](#pilot-result)), and 200k for the two pilot runs, so the point where dev WER
+  stops improving falls inside them.
 - Each kept checkpoint is about 250 MB (weights plus optimizer state): 15 per 150k-step run, about
   3.8 GB per run and about 190 GB for all 52 if none are deleted. Size the instance's disk for that
   (on vast.ai it cannot be grown later), or delete all but the selected checkpoint after each run.
@@ -305,8 +305,13 @@ pilot runs train side by side, one per GPU, so the pilot takes half the time.
    ```
 
    `SHUTDOWN=0` keeps the instance running when the runs finish, for step 3 and for copying results.
-   Watch alignment (the attention images in TensorBoard or W&B), loss and dev WER over time. At 6–10
-   steps per second, a 200k-step run takes about 6–9 hours.
+   Watch alignment (the attention images in TensorBoard or W&B), loss and dev WER over time. W&B is
+   optional: leave out `TRAIN_OVERRIDES` to log to TensorBoard and CSV only. To see TensorBoard on
+   the Mac, start it on the instance on a free port (vast.ai's own portal holds 6006):
+   `.venv/bin/tensorboard --logdir outputs/runs --port 6010`, then tunnel it with
+   `ssh -N -p <port> -L 6010:localhost:6010 root@<ip>` and open http://localhost:6010.
+   `select_checkpoint.py --run <run> --interim` scores the checkpoints saved so far while a run is
+   still training, to see whether dev WER has flattened.
 3. **Measure:**
    - Steps per second, with `scripts/step_rate.py pilot_s_a_010_seed0 pilot_gp_010_seed0` (10
      minutes, validation pauses included). It also shows each GPU's memory use and load.
@@ -329,11 +334,25 @@ pilot runs train side by side, one per GPU, so the pilot takes half the time.
 
    ```bash
    rsync -avP -e "ssh -p <port>" root@<ip>:/workspace/tts/results/ results/
+   for r in pilot_s_a_010_seed0 pilot_gp_010_seed0; do
+     ckpt=$(ssh -p <port> root@<ip> "cat /workspace/tts/outputs/runs/$r/select/best.txt")
+     rsync -avPR -e "ssh -p <port>" root@<ip>:/workspace/tts/./$ckpt \
+       root@<ip>:/workspace/tts/./outputs/runs/$r/select/best.txt \
+       root@<ip>:/workspace/tts/./outputs/runs/$r/train/tensorboard \
+       root@<ip>:/workspace/tts/./outputs/runs/$r/test ./
+     rsync -avPRm -e "ssh -p <port>" --include='*/' --include='*.csv' --include='*.tsv' --include='*.yaml' \
+       --exclude='*' root@<ip>:/workspace/tts/./outputs/runs/$r/select root@<ip>:/workspace/tts/./outputs/runs/$r/train/csv ./
+   done
    ```
 
+   The second loop copies each checkpoint's per-clip dev scores and the CSV training logs, which
+   `pilot_report.py` needs (a few MB).
 5. **Destroy the instance**; do not just stop it. A stopped vast.ai instance is still billed for its
    disk, and it restarts only if nobody else has rented its GPUs in the meantime. Phase 6 rents a
    fresh 2× 4090 instance with about 250 GB of disk and repeats step 1. That takes about 30 minutes.
+6. **Write the pilot report** on the Mac: `.venv/bin/python scripts/pilot_report.py` writes
+   `reports/pilot.md` with the figures in `reports/pilot/`: dev WER and SIM per checkpoint, loss
+   curves, S-A against G+ on target A's test set, the go/no-go checks and the step budget.
 
 **Go/no-go:**
 
@@ -342,7 +361,49 @@ pilot runs train side by side, one per GPU, so the pilot takes half the time.
   `configs/training.yaml`, then rerun `make_grid.py`), and recompute the total cost.
 - **No-go** if alignment fails even for G+: switch every arm to FastSpeech2 with MFA alignments. This
   costs about one extra week.
-- Also decide on the optional 5-minute level here.
+- Also decide on the optional 5-minute level here (decided: not added, see below).
+
+### Pilot result
+
+Run on 10–11 November 2026; the full report with figures is [reports/pilot.md](../../reports/pilot.md).
+
+- **Go.** Both runs trained 200k steps and went through selection, test synthesis and evaluation on
+  the cloud. G+ at 10 min is as intelligible as the vocoder allows: test HuBERT WER 1.25%, 1.76% and
+  1.18% on A, B and C, against 1.47%, 1.84% and 0.86% for vocoder-only. Alignment worked in both
+  arms, so the FastSpeech2 fallback is not needed. S-A at 10 min is intelligible too (2.88%).
+- **Step budget: 150k** (`max_steps` unchanged, so the run configs did not change). Pooled dev WER
+  flattened at 50k (S-A) and 70k (G+), so the rule "1.5× the WER plateau" alone gives 110k. But G+'s
+  dev SIM kept rising on every target until 130–150k, and a budget that stops the multi-speaker arms
+  while their similarity still improves would bias the comparison against them. The budget is
+  therefore the larger of 1.5× the WER plateau and the SIM plateau. G+ gains at most 0.009 SIM
+  between 150k and 200k.
+- **Speed.** The runs first trained at 2.7 steps per second with the GPUs at 5–15% load. The cause
+  was Matcha's logging of every parameter's gradient norm, about 300 GPU-to-CPU waits per step;
+  logging only the total norm (listed in `third_party/README.md`) raised it to 4.0 (S-A) and 4.5
+  (G+) steps per second. One run still leaves the GPU partly idle, because the alignment search
+  (MAS) runs on the CPU every step.
+- **Two runs per GPU pay off.** Measured with a third run on a busy GPU for 10 minutes: S-A + S-B
+  together 3.97 + 4.37 = 8.3 steps per second (2.1× one run), peaking at 14.4 GB; G+ + G+ together
+  4.25 + 4.08 = 8.3 (1.8×), but peaking at 23.8 of 24.6 GB, too close to running out. So Phase 6
+  runs two queues per GPU, and `run_queue.sh` never trains two G3/G+ runs on the same GPU.
+- **Time after training:** checkpoint selection took 15 min (S-A, 50 dev sentences × 20
+  checkpoints) and 27 min (G+, 150 × 20); test synthesis and evaluation 4 and 9 min. With 15
+  checkpoints per 150k-step run that is about 0.25 h per S run and 0.45 h per G3/G+ run.
+- **A first look at the question** (one seed, so a preview only): on target A's test set G+ beats
+  S-A on WER, SIM (0.688 against 0.664) and UTMOS (4.03 against 3.60); S-A is slightly closer on
+  MCD.
+- **Practical lessons:** the W&B login page was blocked in the browser, so the pilot logged to
+  TensorBoard and CSV only. A 100 GB disk was enough. A stopped Mac does not stop the training: it
+  runs in tmux on the instance.
+
+**Decided: no 5-minute level** (2026-11-11). S-A at 10 min is already close to the vocoder ceiling
+on WER, so a 5-minute level would have been the only way to look for the specialized model's
+breakdown point below 10 minutes. It would have added 10 runs (about 1.1 days and $25) and a change
+to the Phase 1 subsets; the grid stays at 10–120 minutes instead. Consequence for the thesis: if the
+main grid confirms the pilot, H3 is answered as "no breakdown between 10 and 120 minutes", the
+breakdown point (if any) lies below the tested range, and that is stated as a limitation. The
+comparison then rests on how far each arm stays from the ceiling (WER, SIM, UTMOS), not on
+intelligible against unintelligible.
 
 ## Phase 6: Main training grid
 
@@ -354,17 +415,22 @@ Run in priority order, so that a budget or time cut still leaves a complete stor
 4. The second 10-minute subset.
 5. The stretch arm, if in scope.
 
-Run it on a fresh 2× RTX 4090 vast.ai instance with about 250 GB of disk, set up as in Phase 5
-step 1. Start one queue per GPU, both on the same `configs/queue.txt`:
+Run it on a fresh 2× RTX 4090 vast.ai instance with about 250 GB of disk and at least 32 CPU cores,
+set up as in Phase 5 step 1. Start four queues, two per GPU, all on the same `configs/queue.txt`.
+From the Mac, each in its own tmux window on the instance:
 
 ```bash
-GPU=0 TRAIN_OVERRIDES="logger=tensorboard_csv_wandb" bash scripts/run_queue.sh
-GPU=1 TRAIN_OVERRIDES="logger=tensorboard_csv_wandb" bash scripts/run_queue.sh
+ssh -p <port> root@<ip> "tmux new-window -d -n q0a 'cd /workspace/tts && GPU=0 bash scripts/run_queue.sh; exec bash'"
+ssh -p <port> root@<ip> "tmux new-window -d -n q0b 'cd /workspace/tts && GPU=0 bash scripts/run_queue.sh; exec bash'"
+ssh -p <port> root@<ip> "tmux new-window -d -n q1a 'cd /workspace/tts && GPU=1 bash scripts/run_queue.sh; exec bash'"
+ssh -p <port> root@<ip> "tmux new-window -d -n q1b 'cd /workspace/tts && GPU=1 bash scripts/run_queue.sh; exec bash'"
 ```
 
-Each run is locked while a queue works on it, so the two queues take turns through the list in
-priority order and stage 1 still finishes first. If the pilot showed that two runs per GPU pay off,
-start four queues (two with `GPU=0`, two with `GPU=1`). The last queue to finish stops the instance.
+Each run is locked while a queue works on it, so the queues take turns through the list in priority
+order and stage 1 still finishes first. Two G3/G+ runs never share a GPU (the pilot measured two G+
+runs at 23.8 of 24.6 GB): a queue whose GPU already trains one takes the next S run instead and
+returns to the skipped run afterwards. The last queue to finish stops the instance. Add
+`TRAIN_OVERRIDES="logger=tensorboard_csv_wandb"` to send the curves to W&B as well.
 
 Every day or two, copy `results/` back to the Mac and track GPU-hours spent against the budget. A
 stopped instance restarts only if its GPUs are still free, so results left only on its disk can be
@@ -377,57 +443,46 @@ checkpoint of the 10 seed-1 runs at 10 and 120 min.
 
 ### Expected training time
 
-Every run gets the same step budget, so training time is the same for every arm: a 10-minute S run
-takes as long as a 120-minute G+ run. The speeds below are assumptions until the pilot measures them.
+Measured in the pilot (see [Pilot result](#pilot-result)). Every run gets the same 150k steps, so
+training time is about the same for every arm: a 10-minute S run takes as long as a 120-minute G+
+run.
 
-| Step per run | Optimistic | Central | Pessimistic |
-| --- | --- | --- | --- |
-| Training | 100k steps at 10/s = 2.8 h | 125k steps at 8/s = 4.3 h | 150k steps at 6/s = 6.9 h |
-| Checkpoint selection | 0.1 h | 0.15 h | 0.2 h |
-| Test synthesis + evaluation | 0.1 h | 0.1 h | 0.15 h |
-| Startup, copying results | 0.05 h | 0.05 h | 0.05 h |
-| **Total per run** | **≈ 3.1 h** | **≈ 4.6 h** | **≈ 7.3 h** |
+| Step per run, two runs sharing a GPU | S run | G3/G+ run |
+| --- | --- | --- |
+| Training: 150k steps at about 4.1 steps per second | 10.2 h | 10.2 h |
+| Checkpoint selection (15 checkpoints), test synthesis, evaluation | 0.25 h | 0.45 h |
+| **Total per run** | **≈ 10.5 h** | **≈ 10.7 h** |
 
-| Stage (central estimate, two GPUs, one run each) | Runs | GPU-hours | Running time |
-| --- | --- | --- | --- |
-| 1. Seed 1 at 10 and 120 min | 10 | 46 | ~1 day |
-| 2. Seed 1 at 30 and 60 min | 10 | 46 | ~1 day |
-| 3. Seed 2, all levels | 20 | 92 | ~2 days |
-| 4. Second 10-min subset, 2 seeds | 10 | 46 | ~1 day |
-| **Main grid subtotal** | **50** | **≈ 230** | **≈ 4.8 days** |
-| 5. Stretch arm (optional) | 13 | ≈ 20 | ~0.5 day |
-| Margin for crashes and reruns (+20%) | — | ≈ 50 | ~1 day |
-| **Total** | | **≈ 300** | **≈ 6–7 days** |
+Four runs train at once (two per GPU), so the 50 runs (30 S, 20 G3/G+) take about
+(30 × 10.5 h + 20 × 10.7 h) / 4 ≈ 132 hours of instance time.
 
-After the pilot, replace the assumptions with measured numbers:
+| Stage (four runs at a time on 2× 4090) | Runs | Running time |
+| --- | --- | --- |
+| 1. Seed 1 at 10 and 120 min | 10 | ~1.1 days |
+| 2. Seed 1 at 30 and 60 min | 10 | ~1.1 days |
+| 3. Seed 2, all levels | 20 | ~2.2 days |
+| 4. Second 10-min subset, 2 seeds | 10 | ~1.1 days |
+| **Main grid** | **50** | **≈ 5.5 days** |
+| Margin for crashes and reruns (+20%) | — | ~1.1 days |
+| **Total** | | **≈ 6.6 days** |
+| 5. Stretch arm (optional) | | ~1.1 days |
 
-```
-GPU-hours = 50 × ( steps / (steps per second × 3600) + 0.3 )
-days      = GPU-hours / (2 GPUs × 24)
-```
-
-With two runs per GPU, "steps per second" is one run's rate while sharing its GPU, and the 50 runs
-take half as many GPU-hours as that formula gives.
+At the pilot instance's price ($0.95 per hour for both GPUs) that is about $125 for the main grid
+and about $150 with the margin, plus disk. The rule on the GPUs costs almost nothing: the 20 G3/G+
+runs need 214 hours of one slot, and two slots for them (one per GPU) cover that in 107 hours,
+less than the 132 hours the grid takes anyway.
 
 ### Speeding up Phase 6
 
-- **Two GPUs (chosen).** One instance with two RTX 4090s, one queue per GPU. The total GPU-hours
-  stay the same as on one GPU, so the cost is the same, but the grid finishes in about half the time.
-  The shared queue list keeps stage 1 first.
-- **Two runs per GPU at once.** Matcha is small and leaves the GPU idle while the CPU loads data and
-  runs the alignment step. A second run fills those gaps, probably for about 1.5× total throughput
-  rather than 2×. Because rental is billed by the hour, this also cuts the cost by about a third.
-  The pilot tests it (Phase 5, step 3): if two runs together reach more than about 1.2× the solo
-  steps per second, use it. It needs 32 CPU cores for four runs' data loading.
-- **Cache mel spectrograms to disk**; with a fast GPU, data loading is often the real bottleneck.
-  Only if the pilot shows the GPUs waiting for data (low load in `step_rate.py`).
-
-| Setup (central case, 50 runs) | GPU-hours paid | Finishes in | Cost at $0.30–0.60 per GPU-hour |
+| Setup (50 runs, 150k steps) | Instance hours | Finishes in | Cost at $0.95/h |
 | --- | --- | --- | --- |
-| 1 GPU, 1 run at a time | 230 | ~9.6 days | ~$70–140 |
-| 1 GPU, 2 runs at a time | ~153 | ~6.4 days | ~$45–90 |
-| **2 GPUs, 1 run each (chosen)** | 230 | ~4.8 days | ~$70–140 |
-| **2 GPUs, 2 runs each (if the pilot says so)** | ~153 | ~3.2 days | ~$45–90 |
+| 2 GPUs, 1 run each (about 4.3 steps/s per run) | ~252 | ~10.5 days | ~$240 |
+| **2 GPUs, 2 runs each (chosen)** | **~132** | **~5.5 days** | **~$125** |
+
+- **Two runs per GPU (chosen).** Measured in the pilot at 1.8–2.1× the steps per second of one run.
+  It needs 32 CPU cores for four runs' data loading.
+- **Caching mel spectrograms** is not pursued: what still leaves the GPU idle is the alignment search
+  on the CPU, not data loading.
 
 Disk is billed separately on vast.ai, per GB per month, for as long as the instance exists, stopped
 or not: the offer shows the rate. Destroy each instance once its results are copied back.
@@ -501,9 +556,9 @@ How a main-menu choice maps to a trained run (seed 1, first 10-minute subset, se
   - *Training step:* the selected checkpoint (default) or any 10k-step checkpoint, to hear a model
     learn over time. Only for the 10 seed-1 runs at 10 and 120 min (every arm and target at the two
     extremes); keeping every step for all runs would take too much disk.
-- **If in scope after the pilot:** the 5-minute level and the pretrain-and-fine-tune stretch arm.
-  Their runs appear in `configs/runs.csv` if they are added, and the model table picks them up from
-  there, so nothing extra is built for them.
+- **If in scope after the pilot:** the pretrain-and-fine-tune stretch arm (the 5-minute level was
+  not added). Its runs appear in `configs/runs.csv` if it is added, and the model table picks them
+  up from there, so nothing extra is built for them.
 
 Disk on the Mac, at about 73 MB per weights-only checkpoint: the selected checkpoint of all 52 runs
 is about 3.8 GB; every 10k-step checkpoint of the 10 runs above (15 per run at 150k steps) is about

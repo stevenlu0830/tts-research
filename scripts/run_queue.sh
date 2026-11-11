@@ -17,7 +17,15 @@
 #   GPU=1 bash scripts/run_queue.sh                                # this queue on the second GPU
 # Several queues may run at once, on one GPU or one per GPU: each run is locked while a queue works
 # on it, so every other queue takes the next free run. On a machine with two GPUs, start one queue
-# with GPU=0 and one with GPU=1; without GPU=, every queue trains on the first GPU.
+# with GPU=0 and one with GPU=1; without GPU=, every queue trains on the first GPU. Phase 6 runs two
+# queues per GPU (the pilot measured 1.8-2.1x the throughput of one).
+#
+# Two multi-speaker runs (G3, G+) never train on the same GPU at once: in the pilot two G+ runs
+# together peaked at 23.8 of a 4090's 24.6 GB. A queue whose GPU already trains one skips the next
+# G3/G+ run for now and takes the next S run instead; it goes back to the list from the top after
+# every run, so skipped runs are done later, still in priority order. When only blocked runs are
+# left it waits (WAIT seconds) until the GPU frees up or another queue takes them. A run that fails
+# is not retried by the same queue; rerunning the queue retries it.
 #
 # Settings, as environment variables:
 #   GPU=N                     the GPU this queue uses for every step (sets CUDA_VISIBLE_DEVICES)
@@ -28,6 +36,9 @@
 #   LIMIT=N                   only the first N dev and test sentences per target (smoke test only)
 #   SHUTDOWN=auto             auto: stop the machine at the end when on vast.ai or RunPod; 1: always;
 #                             0: never. Not while another queue is still running.
+#   WAIT=300                  seconds between checks while every run left is blocked
+#   PYTORCH_CUDA_ALLOC_CONF   defaults to expandable_segments:True, so two runs sharing a GPU waste
+#                             less memory to fragmentation
 
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -39,6 +50,8 @@ TRAIN_OVERRIDES=${TRAIN_OVERRIDES:-}
 LIMIT=${LIMIT:-}
 SHUTDOWN=${SHUTDOWN:-auto}
 GPU=${GPU:-}
+WAIT=${WAIT:-300}
+export PYTORCH_CUDA_ALLOC_CONF=${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}
 
 say() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
@@ -51,6 +64,8 @@ elif [[ -z ${CUDA_VISIBLE_DEVICES:-} ]] && command -v nvidia-smi > /dev/null \
     && [[ $(nvidia-smi -L 2> /dev/null | grep -c '^GPU') -gt 1 ]]; then
   say "several GPUs and no GPU= set: this queue uses GPU 0 (start the other with GPU=1)"
 fi
+# The GPU this queue trains on, as other queues see it in its locks.
+GPU_ID=${GPU:-${CUDA_VISIBLE_DEVICES:-0}}
 
 # A variable of the container's own environment. Shells opened over SSH or in tmux may not inherit
 # the variables vast.ai sets, but the container's first process always has them.
@@ -113,10 +128,48 @@ lock_pid() { cut -d' ' -f1 "$1"; }
 lock_alive() {
   [[ -f $1 ]] || return 1
   local pid started now
-  read -r pid started < "$1"
+  read -r pid started _ < "$1"
+  [[ -n ${pid:-} ]] || return 1
   now=$(proc_start "$pid")
   [[ -n $now && $now == "${started:-}" ]]
 }
+
+# The run's arm (S, G3 or G+) from configs/runs.csv.
+arm_of() { awk -F, -v r="$1" '$1 == r { print $3 }' configs/runs.csv; }
+
+# Prints the run if a live lock shows a multi-speaker run on this queue's GPU.
+multi_on_gpu() {
+  local f pid started gpu arm
+  for f in "$OUT_ROOT"/*/queue.lock; do
+    lock_alive "$f" || continue
+    read -r pid started gpu arm < "$f"
+    if [[ ${gpu:-} == "$GPU_ID" && -n ${arm:-} && $arm != S ]]; then
+      basename "$(dirname "$f")"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Checking the GPU and locking a G3/G+ run must be one step, or two queues on the same GPU could
+# both see it free and both take a multi-speaker run. This claim file makes the queues of one GPU
+# take turns for that step. A claim left by a queue that died is removed; an empty one is being
+# written, unless it is over a minute old.
+claim=$OUT_ROOT/.claim_gpu$GPU_ID
+claim_gpu() {
+  local tries=0
+  until (set -C; echo "$$ $(proc_start $$)" > "$claim") 2> /dev/null; do
+    if [[ -s $claim ]] && ! lock_alive "$claim"; then
+      rm -f "$claim"
+    elif [[ ! -s $claim && -n $(find "$claim" -mmin +1 2> /dev/null) ]]; then
+      rm -f "$claim"
+    fi
+    tries=$((tries + 1))
+    [[ $tries -lt 60 ]] || return 1
+    sleep 1
+  done
+}
+release_gpu() { rm -f "$claim"; }
 
 run_one() {
   set -e
@@ -170,51 +223,106 @@ EOF
 # Stopping the queue (Ctrl-C, kill) also stops the run it started, instead of leaving it running alone.
 trap 'trap - INT TERM; say "queue stopped"; kill 0' INT TERM
 
-done_runs=() failed_runs=() skipped_runs=()
+# Registered while it runs, so a queue that is only waiting still keeps the others from shutting
+# the machine down. Removed at exit; one left by a killed queue is recognized as stale.
+mkdir -p "$OUT_ROOT/.queues"
+registry=$OUT_ROOT/.queues/$$
+echo "$$ $(proc_start $$)" > "$registry"
+trap 'rm -f "$registry"' EXIT
+
+# Run lists as space-separated strings (bash 3.2 on macOS has no associative arrays).
+has() { [[ " $1 " == *" $2 "* ]]; }
+done_runs="" failed_runs="" skipped_runs="" pending="" noted=""
+note_once() { has "$noted" "$1" || { noted="$noted $1"; say "$2"; }; }
+
 for run in "${runs[@]}"; do
   if [[ ! -f configs/experiment/$run.yaml ]]; then
     say "$run: no configs/experiment/$run.yaml (run scripts/make_grid.py?)"
-    failed_runs+=("$run")
-    continue
-  fi
-  if [[ -f $RESULTS/$run/DONE ]]; then
-    skipped_runs+=("$run")
-    continue
-  fi
-  lock=$OUT_ROOT/$run/queue.lock
-  if lock_alive "$lock"; then
-    say "$run: another queue (process $(lock_pid "$lock")) is working on it, skipping"
-    continue
-  fi
-  mkdir -p "$OUT_ROOT/$run"
-  rm -f "$lock"  # stale: left by a queue that no longer runs
-  # noclobber (-C) creates the lock only if it does not exist yet, so of two queues that reach the
-  # same run at the same moment, only one gets it.
-  if ! (set -C; echo "$$ $(proc_start $$)" > "$lock") 2> /dev/null; then
-    say "$run: another queue took it just now, skipping"
-    continue
-  fi
-  start=$(date +%s)
-  # In the background with `wait`: bash runs the stop trap only between commands, and `wait` is the
-  # one command a signal interrupts. Not inside an `if`, where bash would ignore run_one's `set -e`.
-  (run_one "$run") > >(tee -a "$OUT_ROOT/$run/queue.log") 2>&1 &
-  wait $!
-  if [[ $? -eq 0 ]]; then
-    say "$run: done in $(( ($(date +%s) - start) / 60 )) min"
-    done_runs+=("$run")
+    failed_runs="$failed_runs $run"
+  elif [[ -f $RESULTS/$run/DONE ]]; then
+    skipped_runs="$skipped_runs $run"
   else
-    say "$run: FAILED, see $OUT_ROOT/$run/queue.log"
-    failed_runs+=("$run")
+    pending="$pending $run"
   fi
-  rm -f "$lock"
 done
 
-say "queue finished: ${#done_runs[@]} done, ${#skipped_runs[@]} already done, ${#failed_runs[@]} failed${failed_runs[*]:+ (${failed_runs[*]})}"
+# Each pass walks the list from the top and starts the first run this queue may take now. After a
+# run it begins a new pass, so the list's priority order holds. It ends when nothing is left that
+# this queue could do: everything is done, failed here, or being run by another queue.
+while true; do
+  started="" waiting=""
+  for run in $pending; do
+    has "$done_runs $failed_runs" "$run" && continue
+    [[ -f $RESULTS/$run/DONE ]] && continue  # finished by another queue meanwhile
+    lock=$OUT_ROOT/$run/queue.lock
+    if lock_alive "$lock"; then
+      note_once "held:$run" "$run: another queue (process $(lock_pid "$lock")) is working on it, skipping"
+      continue
+    fi
+    arm=$(arm_of "$run")
+    claimed=0
+    if [[ $arm != S ]]; then
+      if ! claim_gpu; then
+        waiting="$waiting $run"
+        continue
+      fi
+      claimed=1
+      if other=$(multi_on_gpu); then
+        release_gpu
+        note_once "wait:$run:$other" "$run: GPU $GPU_ID already trains $other; two multi-speaker runs do not fit, taking it later"
+        waiting="$waiting $run"
+        continue
+      fi
+    fi
+    mkdir -p "$OUT_ROOT/$run"
+    lock_alive "$lock" || rm -f "$lock"  # stale: left by a queue that no longer runs
+    # noclobber (-C) creates the lock only if it does not exist yet, so of two queues that reach the
+    # same run at the same moment, only one gets it. The lock also records the GPU and the arm.
+    if ! (set -C; echo "$$ $(proc_start $$) $GPU_ID $arm" > "$lock") 2> /dev/null; then
+      [[ $claimed == 1 ]] && release_gpu
+      say "$run: another queue took it just now, skipping"
+      continue
+    fi
+    [[ $claimed == 1 ]] && release_gpu
+    started=$run
+    start=$(date +%s)
+    # In the background with `wait`: bash runs the stop trap only between commands, and `wait` is the
+    # one command a signal interrupts. Not inside an `if`, where bash would ignore run_one's `set -e`.
+    (run_one "$run") > >(tee -a "$OUT_ROOT/$run/queue.log") 2>&1 &
+    wait $!
+    if [[ $? -eq 0 ]]; then
+      say "$run: done in $(( ($(date +%s) - start) / 60 )) min"
+      done_runs="$done_runs $run"
+    else
+      say "$run: FAILED, see $OUT_ROOT/$run/queue.log"
+      failed_runs="$failed_runs $run"
+    fi
+    rm -f "$lock"
+    break
+  done
+  [[ -n $started ]] && continue
+  [[ -z $waiting ]] && break
+  note_once "waiting:${waiting// /,}" "only blocked runs left ($waiting ); checking again every $WAIT s"
+  sleep "$WAIT" &
+  wait $!
+done
 
+count() { set -- $1; echo $#; }
+say "queue finished: $(count "$done_runs") done, $(count "$skipped_runs") already done, $(count "$failed_runs") failed${failed_runs:+ (${failed_runs# })}"
+
+# Leave the registry first, then look for others: of two queues finishing at the same moment, at
+# least the later one then sees no other queue and stops the machine.
+rm -f "$registry"
 if [[ -n $stop_with ]]; then
   for other in "$OUT_ROOT"/*/queue.lock; do
     if lock_alive "$other"; then
       say "not shutting down: another queue is still working on $(basename "$(dirname "$other")")"
+      exit 0
+    fi
+  done
+  for other in "$OUT_ROOT"/.queues/*; do
+    if lock_alive "$other"; then
+      say "not shutting down: another queue (process $(lock_pid "$other")) is still running"
       exit 0
     fi
   done
@@ -227,4 +335,4 @@ if [[ -n $stop_with ]]; then
     *) shutdown -h now || sudo shutdown -h now ;;
   esac
 fi
-[[ ${#failed_runs[@]} -eq 0 ]]
+[[ -z $failed_runs ]]
