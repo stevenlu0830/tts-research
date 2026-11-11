@@ -420,8 +420,10 @@ at least 64 GB of RAM, set up as in Phase 5 step 1. The disk, estimated from the
 about 175 GB of checkpoints (15 per run plus `last.ckpt`, 210–240 MB each, none deleted), 20 GB of
 dev clips kept by checkpoint selection, 16 GB of demo models, 5 GB of test audio and logs, and 25 GB
 for the environment, data and evaluation models: about 240 GB, so 250 GB would leave too little room
-(it cannot be grown later, and a full disk crashes all four runs at their next checkpoint). Start four queues, two per GPU, all on the same `configs/queue.txt`.
-From the Mac, each in its own tmux window on the instance:
+(it cannot be grown later, and a full disk crashes all four runs at their next checkpoint).
+
+Start four queues, two per GPU, all on the same `configs/queue.txt`. From the Mac, each in its own
+tmux window on the instance:
 
 ```bash
 ssh -p <port> root@<ip> "tmux new-window -d -n q0a 'cd /workspace/tts && GPU=0 bash scripts/run_queue.sh; exec bash'"
@@ -443,8 +445,8 @@ folder) and track GPU-hours spent against the budget:
 rsync -avP -e "ssh -p <port>" root@<ip>:/workspace/tts/results/ results/
 rsync -avP -e "ssh -p <port>" root@<ip>:/workspace/tts/checkpoints/demo/ checkpoints/demo/
 ```
- A
-stopped instance restarts only if its GPUs are still free, so results left only on its disk can be
+
+A stopped instance restarts only if its GPUs are still free, so results left only on its disk can be
 out of reach for a while. Use the waiting time to draft the Method chapter.
 
 **Done when:** all 50 runs have a selected checkpoint, test audio and metric rows. Runs that didn't
