@@ -294,8 +294,9 @@ pilot runs train side by side, one per GPU, so the pilot takes half the time.
    ```
 
    `nvidia-smi` must list both GPUs, and `.venv/bin/python scripts/smoke_test.py --gpu` must pass
-   7/7. With `--gpu` it trains on the GPU in mixed precision, as the real runs do. The Mac version
-   trains on the CPU. The first run also downloads the 6 GB of evaluation models.
+   9/9 (7/7 before the demo export was added in Phase 6). With `--gpu` it trains on the GPU in
+   mixed precision, as the real runs do. The Mac version trains on the CPU. The first run also
+   downloads the 6 GB of evaluation models.
 2. **Train S-A at 10 min and G+ at 10 min at the same time, one per GPU**, each in its own tmux
    window:
 
