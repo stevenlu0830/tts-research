@@ -1,0 +1,147 @@
+task_name: train
+run_name: s_a_030_seed1
+tags:
+- S
+- A
+- 030min
+- subset_a
+- seed1
+- main
+train: true
+test: false
+ckpt_path: null
+seed: 1
+data:
+  _target_: matcha.data.text_mel_datamodule.TextMelDataModule
+  name: s_a_030
+  train_filelist_path: data/filelists/s_a_030/train.txt
+  valid_filelist_path: data/filelists/s_a_030/val.txt
+  batch_size: 32
+  num_workers: 8
+  pin_memory: true
+  cleaners:
+  - phonemes_passthrough
+  add_blank: true
+  n_spks: 1
+  n_fft: 1024
+  n_feats: 80
+  sample_rate: 22050
+  hop_length: 256
+  win_length: 1024
+  f_min: 0
+  f_max: 8000
+  data_statistics:
+    mel_mean: -5.443867
+    mel_std: 2.145925
+  seed: ${seed}
+  load_durations: false
+  balanced_sampler: false
+  persistent_workers: true
+model:
+  _target_: matcha.models.matcha_tts.MatchaTTS
+  n_vocab: 178
+  n_spks: ${data.n_spks}
+  spk_emb_dim: 64
+  n_feats: 80
+  data_statistics: ${data.data_statistics}
+  out_size: null
+  prior_loss: true
+  use_precomputed_durations: ${data.load_durations}
+  encoder:
+    encoder_type: RoPE Encoder
+    encoder_params:
+      n_feats: ${model.n_feats}
+      n_channels: 192
+      filter_channels: 768
+      filter_channels_dp: 256
+      n_heads: 2
+      n_layers: 6
+      kernel_size: 3
+      p_dropout: 0.1
+      spk_emb_dim: 64
+      n_spks: 1
+      prenet: true
+    duration_predictor_params:
+      filter_channels_dp: ${model.encoder.encoder_params.filter_channels_dp}
+      kernel_size: 3
+      p_dropout: ${model.encoder.encoder_params.p_dropout}
+  decoder:
+    channels:
+    - 256
+    - 256
+    dropout: 0.05
+    attention_head_dim: 64
+    n_blocks: 1
+    num_mid_blocks: 2
+    num_heads: 2
+    act_fn: snakebeta
+  cfm:
+    name: CFM
+    solver: euler
+    sigma_min: 0.0001
+  optimizer:
+    _target_: torch.optim.Adam
+    _partial_: true
+    lr: 0.0001
+    weight_decay: 0.0
+callbacks:
+  model_summary:
+    _target_: lightning.pytorch.callbacks.RichModelSummary
+    max_depth: 3
+  model_checkpoint:
+    _target_: lightning.pytorch.callbacks.ModelCheckpoint
+    dirpath: ${paths.output_dir}/checkpoints
+    filename: step_{step:07d}
+    auto_insert_metric_name: false
+    monitor: null
+    save_top_k: -1
+    save_last: false
+    every_n_train_steps: 10000
+    save_on_train_epoch_end: false
+  last_checkpoint:
+    _target_: lightning.pytorch.callbacks.ModelCheckpoint
+    dirpath: ${paths.output_dir}/checkpoints
+    monitor: null
+    save_top_k: 0
+    save_last: true
+    every_n_train_steps: 1000
+    save_on_train_epoch_end: false
+  progress_bar:
+    _target_: lightning.pytorch.callbacks.TQDMProgressBar
+    refresh_rate: 100
+logger:
+  tensorboard:
+    _target_: lightning.pytorch.loggers.tensorboard.TensorBoardLogger
+    save_dir: ${paths.output_dir}/tensorboard/
+    name: null
+    log_graph: false
+    default_hp_metric: false
+    prefix: ''
+  csv:
+    _target_: lightning.pytorch.loggers.csv_logs.CSVLogger
+    save_dir: ${paths.output_dir}
+    name: csv/
+    prefix: ''
+trainer:
+  _target_: lightning.pytorch.trainer.Trainer
+  default_root_dir: ${paths.output_dir}
+  max_epochs: -1
+  accelerator: gpu
+  devices: 1
+  precision: 16-mixed
+  check_val_every_n_epoch: null
+  deterministic: false
+  gradient_clip_val: 5.0
+  max_steps: 150000
+  val_check_interval: 2000
+  log_every_n_steps: 50
+paths:
+  root_dir: ${oc.env:PROJECT_ROOT}
+  data_dir: ${paths.root_dir}/data/
+  log_dir: ${paths.root_dir}/logs/
+  output_dir: ${hydra:runtime.output_dir}
+  work_dir: ${hydra:runtime.cwd}
+extras:
+  ignore_warnings: false
+  enforce_tags: true
+  print_config: true
