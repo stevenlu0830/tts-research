@@ -1,0 +1,3 @@
+run_name,purpose,arm,target,level_min,subset,seed,n_spks,max_steps,selected_step,dev_wer,dev_sim_wavlm,converged,speaker,clips,passes,wer_hubert,cer_hubert,wer_whisper,cer_whisper,sim_wavlm,sim_ecapa,utmos,mcd,log_f0_rmse
+s_a_030_seed2,main,S,A,30,a,2,1,150000,90000,0.0221519,0.69823,True,A,100,4479,0.0140118,0.00463784,0.00884956,0.00409221,0.69896,0.713647,3.82656,6.98145,0.285623
+s_a_030_seed2,main,S,A,30,a,2,1,150000,90000,0.0221519,0.69823,True,all,100,,0.0140118,0.00463784,0.00884956,0.00409221,0.69896,0.713647,3.82656,6.98145,0.285623
