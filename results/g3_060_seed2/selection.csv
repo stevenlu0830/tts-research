@@ -1,0 +1,16 @@
+step,dev_wer,dev_cer,dev_sim_wavlm,dev_sim_ecapa,clips,ckpt,selected,converged
+10000,0.078248,0.0284674,0.40461,0.400809,150,outputs/runs/g3_060_seed2/train/checkpoints/step_0010000.ckpt,False,True
+20000,0.0344488,0.0102669,0.514648,0.484646,150,outputs/runs/g3_060_seed2/train/checkpoints/step_0020000.ckpt,False,True
+30000,0.0280512,0.00914691,0.556524,0.521184,150,outputs/runs/g3_060_seed2/train/checkpoints/step_0030000.ckpt,False,True
+40000,0.0246063,0.00830689,0.586223,0.547134,150,outputs/runs/g3_060_seed2/train/checkpoints/step_0040000.ckpt,False,True
+50000,0.0231299,0.00709352,0.59858,0.561394,150,outputs/runs/g3_060_seed2/train/checkpoints/step_0050000.ckpt,False,True
+60000,0.0191929,0.00569349,0.60679,0.568521,150,outputs/runs/g3_060_seed2/train/checkpoints/step_0060000.ckpt,False,True
+70000,0.0172244,0.00541348,0.617348,0.581056,150,outputs/runs/g3_060_seed2/train/checkpoints/step_0070000.ckpt,False,True
+80000,0.0177165,0.00662684,0.622193,0.579181,150,outputs/runs/g3_060_seed2/train/checkpoints/step_0080000.ckpt,False,True
+90000,0.0182087,0.00532014,0.620039,0.578756,150,outputs/runs/g3_060_seed2/train/checkpoints/step_0090000.ckpt,False,True
+100000,0.0221457,0.00728019,0.628665,0.587672,150,outputs/runs/g3_060_seed2/train/checkpoints/step_0100000.ckpt,False,True
+110000,0.0191929,0.00560015,0.634129,0.584272,150,outputs/runs/g3_060_seed2/train/checkpoints/step_0110000.ckpt,False,True
+120000,0.0152559,0.00513347,0.628988,0.585204,150,outputs/runs/g3_060_seed2/train/checkpoints/step_0120000.ckpt,True,True
+130000,0.0172244,0.00466679,0.635342,0.590081,150,outputs/runs/g3_060_seed2/train/checkpoints/step_0130000.ckpt,False,True
+140000,0.019685,0.00550681,0.641658,0.592827,150,outputs/runs/g3_060_seed2/train/checkpoints/step_0140000.ckpt,False,True
+150000,0.0167323,0.00448012,0.637595,0.58892,150,outputs/runs/g3_060_seed2/train/checkpoints/step_0150000.ckpt,False,True
