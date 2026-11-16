@@ -110,6 +110,8 @@ fonttools==4.65.0 ; python_full_version < '3.11'
     # via matplotlib
 fonttools==4.67.0 ; python_full_version >= '3.11'
     # via matplotlib
+formulaic==1.2.2
+    # via statsmodels
 frozenlist==1.8.0
     # via
     #   aiohttp
@@ -160,6 +162,8 @@ inflect==7.6.0
     # via matcha-tts
 iniconfig==2.3.1
     # via pytest
+interface-meta==2.0.1
+    # via formulaic
 jaraco-functools==4.6.0
     # via inflect
 jinja2==3.1.6
@@ -231,8 +235,10 @@ multidict==7.1.0
     # via
     #   aiohttp
     #   yarl
-narwhals==2.27.1 ; python_full_version >= '3.11'
-    # via scikit-learn
+narwhals==2.27.1
+    # via
+    #   formulaic
+    #   scikit-learn
 networkx==3.4.2 ; python_full_version < '3.11'
     # via torch
 networkx==3.6.1 ; python_full_version == '3.11.*'
@@ -249,12 +255,14 @@ numpy==1.26.4
     #   contourpy
     #   diffusers
     #   fastdtw
+    #   formulaic
     #   librosa
     #   matcha-tts
     #   matplotlib
     #   mlx-whisper
     #   numba
     #   pandas
+    #   patsy
     #   pyloudnorm
     #   pyworld
     #   scikit-learn
@@ -263,6 +271,7 @@ numpy==1.26.4
     #   soundfile
     #   soxr
     #   speechbrain
+    #   statsmodels
     #   tensorboard
     #   torchmetrics
     #   torchvision
@@ -340,22 +349,30 @@ packaging==26.3
     #   lightning
     #   lightning-utilities
     #   matplotlib
+    #   patsy
     #   pooch
     #   pytest
     #   pytorch-lightning
     #   speechbrain
+    #   statsmodels
     #   tensorboard
     #   torchmetrics
     #   transformers
     #   wandb
 pandas==2.3.3 ; python_full_version < '3.11' or python_full_version >= '3.14'
     # via
+    #   formulaic
     #   matcha-tts
     #   seaborn
+    #   statsmodels
 pandas==3.0.6 ; python_full_version >= '3.11' and python_full_version < '3.14'
     # via
+    #   formulaic
     #   matcha-tts
     #   seaborn
+    #   statsmodels
+patsy==1.0.3
+    # via statsmodels
 phonemizer==3.4.0
     # via matcha-tts
 pillow==12.3.0 ; python_full_version < '3.11'
@@ -474,6 +491,7 @@ scikit-learn==1.9.1 ; python_full_version >= '3.11'
     # via librosa
 scipy==1.15.3 ; python_full_version < '3.11'
     # via
+    #   formulaic
     #   librosa
     #   matcha-tts
     #   mlx-whisper
@@ -481,8 +499,10 @@ scipy==1.15.3 ; python_full_version < '3.11'
     #   pysptk
     #   scikit-learn
     #   speechbrain
+    #   statsmodels
 scipy==1.17.1 ; python_full_version >= '3.11'
     # via
+    #   formulaic
     #   librosa
     #   matcha-tts
     #   mlx-whisper
@@ -490,6 +510,7 @@ scipy==1.17.1 ; python_full_version >= '3.11'
     #   pysptk
     #   scikit-learn
     #   speechbrain
+    #   statsmodels
 seaborn==0.13.2
     # via matcha-tts
 sentencepiece==0.2.2
@@ -526,6 +547,8 @@ standard-sunau==3.13.0 ; python_full_version >= '3.13'
     # via
     #   audioread
     #   librosa
+statsmodels==0.15.0
+    # via -r requirements.in
 sympy==1.14.0
     # via torch
 tensorboard==2.21.0
@@ -589,6 +612,7 @@ typing-extensions==4.16.0
     #   beautifulsoup4
     #   cwevals
     #   exceptiongroup
+    #   formulaic
     #   gdown
     #   grpcio
     #   huggingface-hub
@@ -627,6 +651,8 @@ werkzeug==3.1.9
     # via tensorboard
 wget==3.2
     # via matcha-tts
+wrapt==2.5.2
+    # via formulaic
 xxhash==4.0.2
     # via wandb
 yarl==1.25.1

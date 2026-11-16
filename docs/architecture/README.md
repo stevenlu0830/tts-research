@@ -68,7 +68,8 @@ The pipeline, with the files each step reads (left) and writes (right):
                ──► pilot_report.py  ───────────────────────► reports/pilot.md + figures in reports/pilot/
 
  Phase 7: analysis (Mac)
- results/summary.csv ──► analysis/ notebooks (not written yet)
+ results/<run>/metrics.csv (all 50 runs), reports/eval_references/, reports/untrained_baseline/
+               ──► analyze.py: merge, bootstrap, slopes, mixed models ──► reports/analysis.md + figures and CSVs
 
  Phases 8–9: demo app (Mac, not written yet)
  checkpoints/demo/ (weights-only checkpoints, exported on the pod by run_queue.sh),
@@ -84,7 +85,7 @@ Three design choices run through all of it:
   checkpoints, synthesized clips, `last.ckpt`) and skip it on a rerun, so a crash or a stopped GPU
   machine loses little work.
 - **Checked:** each phase ends with a script whose exit code says whether it is done
-  (`check_data.py`, `eval_references.py`, `smoke_test.py`, `untrained_baseline.py`).
+  (`check_data.py`, `eval_references.py`, `smoke_test.py`, `untrained_baseline.py`, `analyze.py`).
 
 Shared code between scripts goes through ordinary Python imports: `data_utils.py` is used by nearly
 every script; `evaluate.py` provides `load_clips`, `score` and `summarize` to `select_checkpoint.py`,
@@ -128,6 +129,12 @@ settings, and `select_checkpoint.py` and `untrained_baseline.py` reuse `synthesi
 | [scripts/untrained_baseline.py](../../scripts/untrained_baseline.py) | Builds the 10 main 10-minute runs' models with random weights, exactly as training starts them, saves each as a step-0 checkpoint, and sends them through `synthesize.py` and `evaluate.py`. Writes `reports/untrained_baseline.md` and `reports/untrained_baseline/*.csv`, the floor of every metric and the rule for "did not converge"; exit code 0 means Phase 4 is done. |
 | [scripts/phase0_check.sh](../../scripts/phase0_check.sh) | Setup check from Phase 0: synthesizes one sentence with the pretrained Matcha VCTK model and HiFi-GAN to prove the install works. |
 
+### Scripts: analysis (Phase 7)
+
+| File | What it does |
+| --- | --- |
+| [scripts/analyze.py](../../scripts/analyze.py) | Merges all 50 runs' per-clip test scores with the real recordings of the same sentences and derives excess WER, normalized SIM and failure rate; marks non-converged runs; bootstraps paired 95% intervals over sentences; fits the loss per halving per arm and target and the mixed model `metric ~ arm * log2(minutes) + (1 \| speaker) + (1 \| sentence)` (plus three robustness fits) with `statsmodels`; computes the data-efficiency ratio and breakdown points; draws the figures; and writes a verdict on H1–H3. Writes `reports/analysis.md` and `reports/analysis/` (figures and CSVs); exit code 0 means its input checks passed. |
+
 ### Configs
 
 | File | What it does |
@@ -148,7 +155,8 @@ settings, and `select_checkpoint.py` and `untrained_baseline.py` reuse `synthesi
 | `splits/candidates/<reader>.tsv` | Every candidate clip of one reader with its duration, text, phonemes, Whisper transcript, CER and keep/reject decision. |
 | `splits/<label>_<reader>/*.tsv` | The clip lists each run uses: `dev.tsv`, `test.tsv` and `train_<N>min.tsv` for targets A, B, C; `train_120min.tsv` for pool speakers P1–P7. Columns: clip ID, WAV path, seconds, text, phonemes. |
 | [splits/summary.md](../../splits/summary.md) | Clip counts and durations of every split. |
-| [reports/](../../reports/) | Generated reports: speaker statistics, data preparation, data configurations, the evaluation reference scores and the untrained-model floor. |
+| [reports/](../../reports/) | Generated reports: speaker statistics, data preparation, data configurations, the evaluation reference scores, the untrained-model floor, the pilot, and the Phase 7 analysis with the verdicts on H1–H3. |
+| `results/<run>/`, [results/summary.csv](../../results/summary.csv) | Each finished run's small files, copied back from the GPU machine (Phase 6), and one row of test scores per run and target. |
 | [docs/plan/README.md](../../docs/plan/README.md) | The phase-by-phase implementation plan with each phase's done criteria. |
 | `Generic vs Specialized TTS.pdf` | The original thesis proposal. |
 | [requirements.in](../../requirements.in) / [requirements.txt](../../requirements.txt) | Direct dependencies with the reason for each pin / the full pinned lock file for macOS and Linux. |

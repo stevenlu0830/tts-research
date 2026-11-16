@@ -15,8 +15,8 @@ roughly full-time work; part-time, stretch Phases 1–3 to about 4 weeks.
 | [3. Training harness](#phase-3-training-harness) | W2–W3 | Mac | One command takes a config all the way to a row of metrics | Done |
 | [4. Untrained baseline](#phase-4-untrained-baseline) | W3 (1 day) | Mac | Every metric has an untrained-model floor | Done |
 | [5. Pilot](#phase-5-pilot) | W3 | vast.ai | Go/no-go decision, real time per run, step budget fixed | Done |
-| [6. Main training grid](#phase-6-main-training-grid) | W4–W8 | vast.ai | 50 runs done, each with test audio and metrics | Not started |
-| [7. Analysis](#phase-7-analysis) | W6–W9 | Mac | Final figures, slope tests, a verdict on H1–H3 | Not started |
+| [6. Main training grid](#phase-6-main-training-grid) | W4–W8 | vast.ai | 50 runs done, each with test audio and metrics | Done |
+| [7. Analysis](#phase-7-analysis) | W6–W9 | Mac | Final figures, slope tests, a verdict on H1–H3 | Done |
 | [8. Demo app](#phase-8-demo-app) | W7 (3–4 days) | Mac | The page plays a clip for every speaker, model and reference, using stand-in models | Not started |
 | [9. Demo with trained models](#phase-9-demo-with-trained-models) | W9 (1–2 days) | Mac | Every finished run plays from its trained model, with its test scores | Not started |
 | [10. Listening test](#phase-10-listening-test) | — | — | — | Dropped |
@@ -457,6 +457,11 @@ checkpoint of the 10 seed-1 runs at 10 and 120 min. This is `scripts/export_demo
 each run after evaluation and before `collect_results.py` marks it done (added before Phase 6
 started; see [Phase 8](#phase-8-demo-app) step 2).
 
+**Progress:** done. All 50 runs finished and were copied back to the Mac (`results/<run>/` and
+`results/summary.csv`, plus the demo weights in `checkpoints/demo/`). Two runs did not converge, both
+S-C at 10 min with seed 2 (one per 10-minute subset); they are kept and marked. Phase 7's checks
+confirm every run scored all of its test sentences.
+
 ### Expected training time
 
 Measured in the pilot (see [Pilot result](#pilot-result)). Every run gets the same 150k steps, so
@@ -519,6 +524,37 @@ or not: the offer shows the rate. Destroy each instance once its results are cop
    floor and the real-recording ceiling as reference lines.
 
 **Done when:** each hypothesis has a verdict backed by a number with a confidence interval.
+
+**Progress:** done. `scripts/analyze.py` writes [reports/analysis.md](../../reports/analysis.md) and
+its figures and CSVs in `reports/analysis/` in about a minute on the Mac, and passes all 5 of its
+checks (all 50 runs present, every test sentence scored, pooled scores equal Phase 6's summary).
+Decisions made while doing it:
+
+- **Normalized SIM keeps the different-speaker floor:** the untrained models' mean SIM is lower for
+  every target, as Phase 4 predicted.
+- **Mixed model:** fitted with `statsmodels` (added to `requirements.in`), with crossed random
+  effects for speaker and sentence. The planned model counts 100 clips from one trained model as 100
+  independent results, so three more fits check it: with a random shift per trained model and target
+  (seed-to-seed variation; the interval to trust), with the second subset added, and without the two
+  non-converged runs.
+- **Intervals:** 2,000 paired bootstrap draws over test sentences, the same draws for every run.
+  Seed spread is shown next to them: for WER, seeds move results less than the choice of sentences
+  does; for SIM and UTMOS, they move them more.
+- **Data-efficiency ratio:** the fewest minutes at which an arm *first* reaches a bar (excess WER
+  ≤ 1 point, normalized SIM ≥ 0.9, plus a stricter and a looser bar), because G+'s SIM curve is not
+  monotone.
+
+Verdicts (numbers and intervals in the report):
+
+| Hypothesis | Verdict | Headline number |
+| --- | --- | --- |
+| H1: generic degrades more slowly | Supported | S loses 5.6 more WER points per halving than G+ (95% CI 1.2–10.1, seed-aware); also faster on SIM and UTMOS. The direction holds on all three targets. |
+| H2: G+ beats G3 at 10–30 min, converges by 120 | Partly supported | At 10 min G+ − G3 = 0.8 WER points better (0.4–1.2) on both subsets, and 0.36 UTMOS; SIM advantage flips on subset b; at 120 min G3 is ahead on SIM. |
+| H3: S breaks down between 10 and 30 min | Supported for target C only | S-C at 10 min: 2 of 4 runs above 50% WER (96% and 99%); every S run at most 3% WER from 30 min up, S-A/S-B under 6% even at 10 min. |
+
+Two findings to carry into the thesis: S-C at 10 min succeeds or fails depending on the seed, and
+G+ gets slightly *less* similar with more target data (likely the fixed 150k-step budget: at 120
+min it sees each target clip only about 150 times).
 
 ## Phase 8: Demo app
 

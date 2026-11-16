@@ -204,6 +204,17 @@ about 1.35, MCD 17–19 dB): [reports/untrained_baseline.md](reports/untrained_b
   - H3's breakdown point is the smallest level where S stays under 50% WER across seeds.
   - If S matches or beats G3 at low data, that is evidence of interference between speakers in a
     small shared model. That is a valid finding too.
+- **Results** (Phase 7, details and every interval in [reports/analysis.md](reports/analysis.md)):
+  - **H1: supported.** Specialized models lose 5.6 more points of WER per halving of data than G+
+    (95% CI 1.2–10.1 with seed-to-seed variation modelled), and more similarity. The direction holds
+    on every target; the size comes from target C, where S collapses at 10 min. On similarity, S is
+    ahead at 30–120 min and only falls behind at 10 min.
+  - **H2: partly supported.** At 10 min G+ is more intelligible and more natural than G3 on both
+    10-minute subsets, but not reliably more similar. At 30 min only its naturalness lead remains, and
+    at 120 min G3 is ahead on similarity and naturalness.
+  - **H3: supported for one target of three.** S-C breaks down (WER above 50%) in 2 of 4 runs at
+    10 min and in none at 30 min; S-A and S-B stay under 6% WER even at 10 min. No generic run breaks
+    down.
 
 ## Compute and resources
 
@@ -284,10 +295,10 @@ configs/
   callbacks/, logger/  # step-based checkpoints; TensorBoard + CSV (+ W&B) logging [Phase 3]
 scripts/         # data prep, grid generation, run queue, synthesis, evaluation
 reports/         # data reports [Phase 1]; evaluation reference scores, eval_references.md [Phase 2];
-                 # untrained-model floor, untrained_baseline.md [Phase 4]
+                 # untrained-model floor, untrained_baseline.md [Phase 4]; pilot.md [Phase 5];
+                 # verdicts, figures and tables, analysis.md + analysis/ [Phase 7]
 results/         # per-run result files and results/summary.csv, copied back from the GPU [Phase 6]
 splits/          # candidate lists, locked dev/test sets, nested training subsets [Phase 1]
-analysis/        # notebooks for curves, slopes, confidence intervals         [Phase 7]
 docs/plan/       # phase-by-phase implementation plan
 third_party/
   Matcha-TTS/    # vendored Matcha-TTS source; local changes listed in third_party/README.md
@@ -412,6 +423,19 @@ The pilot trains S-A and G+ at 10 min for 200k steps on the GPU machine (command
 It draws dev WER and SIM per checkpoint, the loss curves and S-A against G+ on target A's test set,
 checks go/no-go and derives the step budget. While a run is still training,
 `select_checkpoint.py --run <run> --interim` scores the checkpoints saved so far.
+
+### Analysis (Phase 7)
+
+With every run's `results/<run>/` copied back from the GPU machine:
+
+```bash
+.venv/bin/python scripts/analyze.py   # reports/analysis.md + figures and CSVs in reports/analysis/; exit code 0 = checks passed
+```
+
+It merges all 50 runs' per-clip scores with the real recordings', derives excess WER, normalized SIM
+and failure rate, fits the loss per halving and the mixed model for H1 (`statsmodels`), bootstraps
+paired 95% intervals over sentences, computes the data-efficiency ratio and breakdown points, and
+writes a verdict on each hypothesis. It takes about a minute and needs no GPU.
 
 ### Dependencies
 

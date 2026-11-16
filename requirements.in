@@ -41,3 +41,6 @@ pysptk
 fastdtw
 # pysptk 1.0.1 imports pkg_resources, which setuptools 81 removed.
 setuptools<81
+
+# Analysis (Phase 7, scripts/analyze.py): the mixed model with crossed speaker and sentence effects.
+statsmodels
