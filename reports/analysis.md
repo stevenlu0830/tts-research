@@ -94,9 +94,11 @@ data up to the selected checkpoint:
 
 ![Test WER, SIM and UTMOS against minutes of data, per target](analysis/metric_vs_minutes.png)
 
-Lines are the mean of the two seeds with 95% intervals over sentences; small marks are single
-seeds, hollow marks the second 10-minute subset, crosses non-converged runs. WER is on a log scale,
-so that the real-recording ceiling (about 1%) and the untrained floor (100%) both fit.
+The minutes axis runs from 120 min on the left to 10 min on the right, so moving right means less
+data per speaker; each panel's scale is on its right-hand side. Lines are the mean of the two seeds
+with 95% intervals over sentences; small marks are single seeds, hollow marks the second 10-minute
+subset, crosses non-converged runs. WER is on a log scale, so that the real-recording ceiling (about
+1%) and the untrained floor (100%) both fit.
 
 **excess WER (HuBERT)** (mean of 2 seeds, subset a; lower is better):
 
@@ -253,8 +255,9 @@ leave out the non-converged runs (a sensitivity check only: the plan keeps them)
 ![Generic minus specialized at every level](analysis/gap.png)
 
 The advantage of each generic arm over S at every level (positive = generic better), and its
-growth from 120 to 10 minutes. H1 predicts a growth above zero. Paired bootstrap over sentences,
-mean of 2 seeds.
+growth from 120 to 10 minutes. H1 predicts a growth above zero, i.e. lines that rise to the right
+(the minutes axis runs from 120 min on the left to 10 min on the right, as above). Paired bootstrap
+over sentences, mean of 2 seeds.
 
 **excess WER (HuBERT)** (points):
 

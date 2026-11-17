@@ -114,16 +114,17 @@ DIGITS = {"sim_norm": 3, "sim": 3, "sim_ecapa": 3, "utmos": 2, "mcd": 2}
 BARS = {"excess_wer": [0.005, 0.01, 0.02], "sim_norm": [0.85, 0.90, 0.95]}
 HEADLINE_BAR = {"excess_wer": 0.01, "sim_norm": 0.90}
 
-# Chart style: the reference palette's light surface and its first three categorical slots, which
-# validate for every pair (checked with the dataviz skill's validator). S, G3 and G+ keep the colours
-# they had in the pilot report. Each arm also has its own marker, so colour is never the only cue.
+# Chart style: the reference palette's light surface and three of its categorical slots: S red, G3
+# blue, G+ aqua. Checked for every pair with the dataviz skill's validator; red next to the palette's
+# orange fails even for full colour vision, so G3 is blue. Red and aqua sit close for deuteranopes,
+# so each arm also has its own marker (circle, square, triangle) and colour is never the only cue.
 SURFACE = "#fcfcfb"
 TEXT = "#0b0b0b"
 TEXT_2 = "#52514e"
 GRID = "#e1e0d9"
 AXIS = "#c3c2b7"
 REF = "#8f8e88"
-COLORS = {"S": "#2a78d6", "G3": "#eb6834", "G+": "#1baf7a"}
+COLORS = {"S": "#e34948", "G3": "#ecbb0a", "G+": "#1baf7a"}
 MARKERS = {"S": "o", "G3": "s", "G+": "^"}
 DODGE = {"S": -0.07, "G3": 0.0, "G+": 0.07}  # horizontal offset in log2 minutes, so bars don't overlap
 LS_REAL, LS_UNTRAINED, LS_OTHER = (0, (4, 3)), (0, (1, 2)), (0, (6, 2, 1, 2))
@@ -483,14 +484,24 @@ def fit_mixed(clips, run_tab, metric, fit_key):
 # 5. Figures
 # ---------------------------------------------------------------------------------------------
 
-def minutes_axis(ax, left=8.0):
+def right_y_axis(ax):
+    """Put the y-axis (ticks, labels, spine) on the right-hand side of the panel."""
+    ax.yaxis.tick_right()
+    ax.yaxis.set_label_position("right")
+    ax.spines["right"].set_visible(True)
+    ax.spines["left"].set_visible(False)
+
+
+def minutes_axis(ax, smallest=8.0):
+    """Log2 minutes from 120 on the left to 10 on the right (less data further right), y-axis on the right."""
     ax.set_xscale("log", base=2)
     ax.xaxis.set_major_locator(FixedLocator(LEVELS))
     ax.xaxis.set_minor_locator(NullLocator())
     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
-    ax.set_xlim(left, 150)
+    ax.set_xlim(150, smallest)
     ax.set_xlabel("minutes of training data per target")
-    ax.tick_params(labelbottom=True, labelleft=True)
+    ax.tick_params(labelbottom=True)
+    right_y_axis(ax)
 
 
 def wer_axis(ax):
@@ -516,7 +527,7 @@ def reference_lines(ax, metric, refs, t):
         ax.axhline(refs.loc[t, "untrained_wer"] * scale, color=REF, lw=1, ls=LS_UNTRAINED, zorder=1)
         ax.axhline(FAIL_WER * scale, color=AXIS, lw=0.8, zorder=1)
         ax.annotate("50%: unintelligible", (145, FAIL_WER * scale), xytext=(0, 3), textcoords="offset points",
-                    fontsize=7, color=TEXT_2, va="bottom", ha="right")
+                    fontsize=7, color=TEXT_2, va="bottom", ha="left")
     elif metric == "sim":
         ax.axhline(refs.loc[t, "sim_ceiling"], color=REF, lw=1, ls=LS_REAL, zorder=1)
         ax.axhline(refs.loc[t, "sim_untrained_mean"], color=REF, lw=1, ls=LS_UNTRAINED, zorder=1)
@@ -549,7 +560,7 @@ def plot_metric_vs_minutes(boot, run_tab, refs):
                 ax.plot(xs, est[:, 0], color=c, lw=2, zorder=3)
                 ax.errorbar(xs, est[:, 0], yerr=[est[:, 0] - est[:, 1], est[:, 2] - est[:, 0]], fmt=mk, ms=6.5,
                             color=c, mfc=c, mec=SURFACE, mew=1.2, elinewidth=1.4, capsize=0, zorder=4)
-            minutes_axis(ax, left=6.4)
+            minutes_axis(ax, smallest=6.4)
             ax.set_ylabel(ylabel)
             if m == "wer":
                 wer_axis(ax)
@@ -591,7 +602,7 @@ def plot_gaps(gaps):
                 ax.fill_between(xs, sub["lo"] * scale, sub["hi"] * scale, color=COLORS[g], alpha=0.12, lw=0, zorder=2)
                 ax.plot(xs, y, color=COLORS[g], lw=2, marker=MARKERS[g], ms=6.5, mec=SURFACE, mew=1.2, zorder=3)
             minutes_axis(ax)
-            ax.set_ylabel(f"{ylabel}\n← S better · generic better →" if j == 0 else ylabel)
+            ax.set_ylabel(f"{ylabel}\n← S better · generic better →" if j == len(TARGETS) else ylabel)
             if i == 0:
                 ax.set_title("All targets pooled" if t == ALL else f"Target {t}")
     handles = [plt.Line2D([], [], color=COLORS[g], lw=2, marker=MARKERS[g], ms=6.5, mec=SURFACE, label=f"{g} minus S")
@@ -1070,9 +1081,11 @@ def build_report(refs, runs, run_tab, cond, slopes, gaps, eff, breakdown, points
         "",
         "![Test WER, SIM and UTMOS against minutes of data, per target](analysis/metric_vs_minutes.png)",
         "",
-        "Lines are the mean of the two seeds with 95% intervals over sentences; small marks are single",
-        "seeds, hollow marks the second 10-minute subset, crosses non-converged runs. WER is on a log scale,",
-        "so that the real-recording ceiling (about 1%) and the untrained floor (100%) both fit.",
+        "The minutes axis runs from 120 min on the left to 10 min on the right, so moving right means less",
+        "data per speaker; each panel's scale is on its right-hand side. Lines are the mean of the two seeds",
+        "with 95% intervals over sentences; small marks are single seeds, hollow marks the second 10-minute",
+        "subset, crosses non-converged runs. WER is on a log scale, so that the real-recording ceiling (about",
+        "1%) and the untrained floor (100%) both fit.",
         "",
     ]
     for m in PRIMARY + ["utmos"]:
@@ -1144,8 +1157,9 @@ def build_report(refs, runs, run_tab, cond, slopes, gaps, eff, breakdown, points
         "![Generic minus specialized at every level](analysis/gap.png)",
         "",
         "The advantage of each generic arm over S at every level (positive = generic better), and its",
-        "growth from 120 to 10 minutes. H1 predicts a growth above zero. Paired bootstrap over sentences,",
-        "mean of 2 seeds.",
+        "growth from 120 to 10 minutes. H1 predicts a growth above zero, i.e. lines that rise to the right",
+        "(the minutes axis runs from 120 min on the left to 10 min on the right, as above). Paired bootstrap",
+        "over sentences, mean of 2 seeds.",
         "",
     ]
     for m in PRIMARY + ["utmos"]:
