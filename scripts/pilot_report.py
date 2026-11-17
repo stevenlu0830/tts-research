@@ -71,14 +71,15 @@ TEST_METRICS = [
 ]
 POOLED = {"wer_hubert": "n_words", "wer_whisper": "n_words"}
 
-# Chart style: the reference palette's light surface and categorical slots. Slot 1 is the S arm,
-# slot 2 is kept for G3, slot 3 is G+, so an arm keeps its colour in every later figure.
+# Chart style: the reference palette's light surface, and the arm colours of the Phase 7 figures
+# (scripts/analyze.py): S red, G+ aqua (G3, amber there, has no pilot run), so an arm keeps its
+# colour in every figure of the thesis.
 SURFACE = "#fcfcfb"
 TEXT = "#0b0b0b"
 TEXT_2 = "#52514e"
 GRID = "#e4e3de"
 REF = "#8f8e88"
-COLORS = {"S-A": "#2a78d6", "G+": "#1baf7a"}
+COLORS = {"S-A": "#e34948", "G+": "#1baf7a"}
 plt.rcParams.update({
     "figure.facecolor": SURFACE, "axes.facecolor": SURFACE, "savefig.facecolor": SURFACE,
     "axes.edgecolor": GRID, "axes.labelcolor": TEXT_2, "axes.titlecolor": TEXT, "text.color": TEXT,

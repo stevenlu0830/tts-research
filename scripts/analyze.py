@@ -114,10 +114,10 @@ DIGITS = {"sim_norm": 3, "sim": 3, "sim_ecapa": 3, "utmos": 2, "mcd": 2}
 BARS = {"excess_wer": [0.005, 0.01, 0.02], "sim_norm": [0.85, 0.90, 0.95]}
 HEADLINE_BAR = {"excess_wer": 0.01, "sim_norm": 0.90}
 
-# Chart style: the reference palette's light surface and three of its categorical slots: S red, G3
-# blue, G+ aqua. Checked for every pair with the dataviz skill's validator; red next to the palette's
-# orange fails even for full colour vision, so G3 is blue. Red and aqua sit close for deuteranopes,
-# so each arm also has its own marker (circle, square, triangle) and colour is never the only cue.
+# Chart style: the reference palette's light surface; S red, G3 amber, G+ aqua (the same S and G+
+# colours as reports/pilot/). All three pairs are well apart for normal colour vision; red and aqua sit
+# close for deuteranopes, and amber is light on the surface (1.75:1), so each arm also has its own
+# marker (circle, square, triangle) and the report gives every number in a table as well.
 SURFACE = "#fcfcfb"
 TEXT = "#0b0b0b"
 TEXT_2 = "#52514e"
