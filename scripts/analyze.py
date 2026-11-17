@@ -76,6 +76,7 @@ TARGETS = ["A", "B", "C"]
 ALL = "all"
 LEVELS = [10, 30, 60, 120]
 X = np.log2(LEVELS)
+LEVELS_DOWN = LEVELS[::-1]  # tables with minutes as rows list them 120, 60, 30, 10, like the figures' axes
 SEEDS = (1, 2)
 BOOTSTRAP = 2000
 RNG_SEED = 0
@@ -1092,7 +1093,7 @@ def build_report(refs, runs, run_tab, cond, slopes, gaps, eff, breakdown, points
         L += [f"**{METRICS[m][0]}** (mean of 2 seeds, subset a; {'lower' if not METRICS[m][3] else 'higher'} is better):", ""]
         rows = []
         for arm in ARMS:
-            for lv in LEVELS:
+            for lv in LEVELS_DOWN:
                 rows.append([arm, lv, *[fmt_ci(m, *c(arm, lv, t, m)[["estimate", "lo", "hi"]]) for t in [ALL] + TARGETS]])
         L += md_table(["arm", "minutes", "all targets", "A", "B", "C"], rows)
         L += [""]
@@ -1319,7 +1320,7 @@ def build_report(refs, runs, run_tab, cond, slopes, gaps, eff, breakdown, points
         *md_table(["arm", "minutes", "selected step", "dev SIM, selected", "dev SIM, best checkpoint", "SIM given up by selecting on WER"],
                   [[a, lv, f"{sel_mean.loc[(a, lv), 'selected_step'] / 1000:.0f}k", f"{sel_mean.loc[(a, lv), 'dev_sim_selected']:.3f}",
                     f"{sel_mean.loc[(a, lv), 'dev_sim_best']:.3f}", f"{sel_mean.loc[(a, lv), 'dev_sim_left']:.3f}"]
-                   for a in ARMS for lv in LEVELS]),
+                   for a in ARMS for lv in LEVELS_DOWN]),
         "",
         "## Checks",
         "",
