@@ -23,8 +23,10 @@ at a time and joined with a 0.25 s pause: Matcha was trained on 1-15 s clips. Th
 used models stay in memory (about 1.5 GB); the vocoder is loaded once.
 
 Usage:
-  .venv/bin/python scripts/demo_app.py              # then open http://localhost:7860
-  .venv/bin/python scripts/demo_app.py --stand-ins  # ignore checkpoints/demo/, as before Phase 6
+  .venv/bin/python scripts/demo_app.py               # opens http://localhost:7860 in Google Chrome
+  .venv/bin/python scripts/demo_app.py --no-browser  # start the page without opening a browser
+  .venv/bin/python scripts/demo_app.py --stand-ins   # ignore checkpoints/demo/, as before Phase 6
+Without Chrome installed, the page opens in the default browser. Ctrl+C stops it.
 Local only: no public share link, because the models imitate real people's voices.
 demo_check.py tests everything here without a browser.
 """
@@ -33,9 +35,12 @@ import argparse
 import html
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import threading
 import time
+import webbrowser
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -54,6 +59,7 @@ MAX_SENTENCE_CHARS = 200  # about 12-15 s of speech, the longest training clips
 PAUSE_SEC = 0.25  # silence between sentences of a long text
 CACHE_SIZE = 20  # models kept in memory, about 73 MB each
 PORT = 7860
+CHROME = "Google Chrome"  # the browser the page opens in (macOS app name)
 # Words whose full stop does not end a sentence (Matcha's abbreviation list plus a few common ones).
 ABBREVIATIONS = {
     "mr", "mrs", "ms", "dr", "drs", "st", "co", "jr", "sr", "maj", "gen", "rev", "lt", "hon", "sgt",
@@ -492,10 +498,30 @@ def build_page(app):
     return page
 
 
+def open_in_chrome(url):
+    """Open the page in Google Chrome, or in the default browser when Chrome is not installed."""
+    if sys.platform == "darwin":
+        # `open -a` asks macOS to open the URL with that app (no extra permission needed).
+        if subprocess.run(["open", "-a", CHROME, url], check=False, capture_output=True).returncode == 0:
+            print(f"Opened {url} in {CHROME}.")
+            return
+    else:
+        for name in ("google-chrome", "chrome", "chromium"):  # names Python's webbrowser knows Chrome by
+            try:
+                if webbrowser.get(name).open(url):
+                    print(f"Opened {url} in {CHROME}.")
+                    return
+            except webbrowser.Error:
+                pass
+    print(f"{CHROME} not found; opening {url} in the default browser.")
+    webbrowser.open(url)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--stand-ins", action="store_true", help="ignore checkpoints/demo/ (random-weight stand-ins)")
     parser.add_argument("--port", type=int, default=PORT)
+    parser.add_argument("--no-browser", action="store_true", help=f"start the page without opening {CHROME}")
     args = parser.parse_args()
     os.chdir(du.REPO_ROOT)
 
@@ -505,13 +531,17 @@ def main():
     print("Loading espeak-ng, the vocoder and the default model ...")
     app.warm_up()
     page = build_page(app)
-    page.queue(default_concurrency_limit=1).launch(
+    _, local_url, _ = page.queue(default_concurrency_limit=1).launch(
         server_name="127.0.0.1",  # this Mac only
         server_port=args.port,
         share=False,  # never a public link: the models imitate real people's voices
         show_api=False,
         allowed_paths=[str(du.repo_path("data/wavs")), str(du.repo_path(er.VOCODER_DIR)), str(app.out_dir)],
+        prevent_thread_lock=True,  # return once the server is up, so the browser opens on a working page
     )
+    if not args.no_browser:
+        open_in_chrome(local_url)
+    page.block_thread()  # keep serving until Ctrl+C, as launch() does by default
 
 
 if __name__ == "__main__":

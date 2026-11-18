@@ -443,7 +443,8 @@ A local web page that says any text with any model of the study, for showing the
 listening beyond the 100 test sentences:
 
 ```bash
-.venv/bin/python scripts/demo_app.py               # then open http://localhost:7860
+.venv/bin/python scripts/demo_app.py               # opens http://localhost:7860 in Google Chrome
+.venv/bin/python scripts/demo_app.py --no-browser  # start the page without opening a browser
 .venv/bin/python scripts/demo_check.py             # the same without a browser; exit code 0 = Phase 8 done
 .venv/bin/python scripts/demo_check.py --stand-ins # as before Phase 6: random-weight stand-ins
 ```
