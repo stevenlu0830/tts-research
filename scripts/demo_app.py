@@ -345,10 +345,12 @@ class DemoApp:
 DEFAULTS = {"seed": "1", "subset": "a", "step": "selected"}
 INTRO = """\
 # Generic vs independent TTS: listen to the models
-Type a sentence (or pick a test sentence), choose a speaker and a model, and press **Generate**.
-*Independent* models (S) learned one target speaker alone; **G3** learned the three targets together;
-**G+** learned the three targets plus seven other speakers. The minutes are how much of the target
-speaker's audio the model saw. Synthesis uses exactly the study's settings, on this Mac's CPU.
+- Type a sentence (or pick a test sentence), choose a speaker and a model, and press **Generate**.
+- *Independent* models (S) learned one target speaker alone.
+- **G3** learned the three targets together.
+- **G+** learned the three targets plus seven other speakers.
+- The minutes are how much of the target speaker's audio the model saw.
+- Synthesis uses exactly the study's settings, on this Mac's CPU.
 """
 VCTK_NOTE = (
     "Matcha's own model, fully trained by Matcha's authors on the VCTK corpus. It shows what good Matcha "
@@ -448,8 +450,8 @@ def build_page(app):
         if result.error:
             message = f'<p style="color:#c0392b"><b>⚠ {html.escape(result.error)}</b></p>'
             return None, message, gr.update(visible=False), None, None
-        line = " · ".join(html.escape(p) for p in result.summary())
-        status = f"<p>{badge(result.entry.arm)}{line}</p>"
+        items = "".join(f"<li>{html.escape(p)}</li>" for p in result.summary())
+        status = f'<div>{badge(result.entry.arm)}</div><ul style="margin-top:6px">{items}</ul>'
         refs = result.real is not None
         return result.path, status, gr.update(visible=refs), result.real, result.vocoded
 
