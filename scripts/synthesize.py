@@ -11,6 +11,7 @@ models alone:
 
 The text is the IPA in the split files' `phonemes` column, read with the cleaners the model was
 trained with (stored in its checkpoint). G3 and G+ models get the target's speaker ID; S has none.
+One sentence is made by synthesize_waveform, which the demo app (demo_app.py) calls too.
 
 Outputs <out>/<clip_id>.wav for every sentence and <out>/sentences.tsv, the split rows that were
 synthesized, which evaluate.py takes as --sentences. Clips already written are skipped, so an
@@ -70,8 +71,9 @@ def sentences(run_name, split, limit=None):
     return pd.concat(frames, ignore_index=True)
 
 
-def sentence_seed(clip_id):
-    return zlib.crc32(clip_id.encode("utf-8"))
+def sentence_seed(key):
+    """The noise seed of a sentence: CRC-32 of its clip ID (the demo app uses the text of free input)."""
+    return zlib.crc32(key.encode("utf-8"))
 
 
 def load_model(ckpt, device):
@@ -84,12 +86,46 @@ def load_model(ckpt, device):
     return model, data_hparams
 
 
-def synthesize(ckpt, sents, out_dir, device=None):
-    """Write <out_dir>/<clip_id>.wav for every row of `sents` (from `sentences`) with checkpoint `ckpt`."""
-    from matcha.cli import load_vocoder, to_waveform
+def load_vocoder(device):
+    """The frozen HiFi-GAN vocoder and its denoiser, as eval_references.vocode loads them."""
+    from matcha.cli import load_vocoder as matcha_load_vocoder
+
+    return matcha_load_vocoder(er.VOCODER, du.repo_path(er.VOCODER_CKPT), device)
+
+
+def model_cleaners(data_hparams):
+    """The cleaners that turn our IPA into the model's symbol IDs. The text is always IPA from
+    english_cleaners2 (data_utils.phonemize, or the split files' `phonemes` column), so a model trained
+    on raw text with english_cleaners2 (Matcha's pretrained VCTK model) reads it as it is, like the
+    study's models (phonemes_passthrough). Every model the study trained already uses passthrough."""
+    return ["phonemes_passthrough" if c == "english_cleaners2" else c for c in data_hparams["cleaners"]]
+
+
+def synthesize_waveform(model, data_hparams, vocoder, denoiser, phonemes, spk_id, seed, device):
+    """One sentence with the study's fixed settings: IPA phonemes, speaker ID (ignored by a
+    one-speaker model) and noise seed in, waveform out (1-D float tensor at data_hparams['sample_rate']).
+    synthesize.py and the demo app (demo_app.py) both call this, so the two cannot drift apart."""
+    from matcha.cli import to_waveform
     from matcha.text import text_to_sequence
     from matcha.utils.utils import intersperse
 
+    ids = text_to_sequence(phonemes, model_cleaners(data_hparams))[0]
+    if data_hparams["add_blank"]:
+        ids = intersperse(ids, 0)
+    x = torch.tensor(ids, dtype=torch.long, device=device)[None]
+    x_lengths = torch.tensor([x.shape[-1]], dtype=torch.long, device=device)
+    spks = torch.tensor([spk_id], dtype=torch.long, device=device) if model.n_spks > 1 else None
+
+    torch.manual_seed(seed)
+    with torch.no_grad():
+        output = model.synthesise(
+            x, x_lengths, n_timesteps=N_TIMESTEPS, temperature=TEMPERATURE, spks=spks, length_scale=LENGTH_SCALE
+        )
+        return to_waveform(output["mel"], vocoder, denoiser, er.DENOISER_STRENGTH)
+
+
+def synthesize(ckpt, sents, out_dir, device=None):
+    """Write <out_dir>/<clip_id>.wav for every row of `sents` (from `sentences`) with checkpoint `ckpt`."""
     device = torch.device(device or pick_device())
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -99,22 +135,11 @@ def synthesize(ckpt, sents, out_dir, device=None):
         return
 
     model, data_hparams = load_model(ckpt, device)
-    vocoder, denoiser = load_vocoder(er.VOCODER, du.repo_path(er.VOCODER_CKPT), device)
+    vocoder, denoiser = load_vocoder(device)
     for row in tqdm(todo.itertuples(), total=len(todo), desc=f"Synthesizing ({Path(ckpt).stem})", leave=False):
-        ids = text_to_sequence(row.phonemes, data_hparams["cleaners"])[0]
-        if data_hparams["add_blank"]:
-            ids = intersperse(ids, 0)
-        x = torch.tensor(ids, dtype=torch.long, device=device)[None]
-        x_lengths = torch.tensor([x.shape[-1]], dtype=torch.long, device=device)
-        spks = torch.tensor([row.spk_id], dtype=torch.long, device=device) if model.n_spks > 1 else None
-
-        torch.manual_seed(sentence_seed(row.clip_id))
-        with torch.no_grad():
-            output = model.synthesise(
-                x, x_lengths, n_timesteps=N_TIMESTEPS, temperature=TEMPERATURE, spks=spks, length_scale=LENGTH_SCALE
-            )
-            wav = to_waveform(output["mel"], vocoder, denoiser, er.DENOISER_STRENGTH)
-
+        wav = synthesize_waveform(
+            model, data_hparams, vocoder, denoiser, row.phonemes, row.spk_id, sentence_seed(row.clip_id), device
+        )
         path = out_dir / f"{row.clip_id}.wav"
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(path.stem + ".partial.wav")  # renamed when complete, so a crash leaves no half clip

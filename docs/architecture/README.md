@@ -11,6 +11,8 @@ phase-by-phase plan is in [docs/plan/README.md](../plan/README.md).
   - [Scripts: data pipeline (Phase 1)](#scripts-data-pipeline-phase-1)
   - [Scripts: evaluation (Phase 2)](#scripts-evaluation-phase-2)
   - [Scripts: training harness (Phase 3)](#scripts-training-harness-phase-3)
+  - [Scripts: analysis (Phase 7)](#scripts-analysis-phase-7)
+  - [Scripts: demo app (Phase 8)](#scripts-demo-app-phase-8)
   - [Configs](#configs)
   - [Data, reports and docs](#data-reports-and-docs)
   - [Matcha-TTS files this project relies on](#matcha-tts-files-this-project-relies-on)
@@ -71,10 +73,12 @@ The pipeline, with the files each step reads (left) and writes (right):
  results/<run>/metrics.csv (all 50 runs), reports/eval_references/, reports/untrained_baseline/
                ──► analyze.py: merge, bootstrap, slopes, mixed models ──► reports/analysis.md + figures and CSVs
 
- Phases 8–9: demo app (Mac, not written yet)
+ Phase 8: demo app (Mac)
  checkpoints/demo/ (weights-only checkpoints, exported on the pod by run_queue.sh),
  outputs/untrained/, matcha_vctk.ckpt, real and vocoder-only test clips
-               ──► demo_app.py: text + speaker + model ► audio at http://localhost:7860
+               ──► demo_models.py: which checkpoint plays for each choice (from configs/runs.csv)
+                   demo_app.py: text + speaker + model ► synthesize.synthesize_waveform ► audio at http://localhost:7860
+                   demo_check.py    ── exit code 0 = Phase 8 done
 ```
 
 Three design choices run through all of it:
@@ -85,12 +89,14 @@ Three design choices run through all of it:
   checkpoints, synthesized clips, `last.ckpt`) and skip it on a rerun, so a crash or a stopped GPU
   machine loses little work.
 - **Checked:** each phase ends with a script whose exit code says whether it is done
-  (`check_data.py`, `eval_references.py`, `smoke_test.py`, `untrained_baseline.py`, `analyze.py`).
+  (`check_data.py`, `eval_references.py`, `smoke_test.py`, `untrained_baseline.py`, `analyze.py`,
+  `demo_check.py`).
 
 Shared code between scripts goes through ordinary Python imports: `data_utils.py` is used by nearly
 every script; `evaluate.py` provides `load_clips`, `score` and `summarize` to `select_checkpoint.py`,
 `eval_references.py`, `collect_results.py` and `untrained_baseline.py`; `synthesize.py` reuses `eval_references.py`'s vocoder
-settings, and `select_checkpoint.py` and `untrained_baseline.py` reuse `synthesize.py`.
+settings, and `select_checkpoint.py` and `untrained_baseline.py` reuse `synthesize.py`. One sentence is
+made by `synthesize.synthesize_waveform`, which `synthesize.py` and the demo app both call.
 
 ## What each file does
 
@@ -121,7 +127,7 @@ settings, and `select_checkpoint.py` and `untrained_baseline.py` reuse `synthesi
 | [scripts/make_grid.py](../../scripts/make_grid.py) | Joins `configs/runs.csv` with `configs/training.yaml` into one Hydra config per run in `configs/experiment/`, and writes the run order to `configs/queue.txt`. |
 | [scripts/run_queue.sh](../../scripts/run_queue.sh) | The driver on the GPU machine. For each unfinished run: train, select a checkpoint, synthesize the test set, evaluate, collect results. Each step leaves a marker so reruns resume; a lock file lets several queues share the list (Phase 6: two per GPU, with `GPU=0` and `GPU=1`). Two multi-speaker runs (G3, G+) never share a GPU, because together they nearly fill a 4090's memory: a queue whose GPU already trains one takes the next S run instead and comes back for the skipped run later. Optionally stops the vast.ai or RunPod machine when the last queue finishes. |
 | [scripts/select_checkpoint.py](../../scripts/select_checkpoint.py) | Synthesizes the dev sentences at every saved checkpoint, scores dev WER and SIM, and picks the lowest WER (ties: higher SIM, then earlier step). Writes `select/selection.csv` and `select/best.txt`. With `--interim` it scores the checkpoints saved so far while the run still trains and writes only `select/interim.csv`. |
-| [scripts/synthesize.py](../../scripts/synthesize.py) | Turns a run's test (or dev) sentences into audio from one checkpoint with fixed settings: same sampling steps, temperature, speaking rate and a fixed noise seed per sentence, through the frozen HiFi-GAN. |
+| [scripts/synthesize.py](../../scripts/synthesize.py) | Turns a run's test (or dev) sentences into audio from one checkpoint with fixed settings: same sampling steps, temperature, speaking rate and a fixed noise seed per sentence, through the frozen HiFi-GAN. One sentence is made by `synthesize_waveform` (phonemes, speaker ID and seed in, waveform out), which the demo app calls too. |
 | [scripts/collect_results.py](../../scripts/collect_results.py) | Copies a finished run's small files (config, loss curves, checkpoint selection, per-clip metrics) into `results/<run>/`, adds its summary rows to `results/summary.csv`, and writes `DONE`. |
 | [scripts/smoke_test.py](../../scripts/smoke_test.py) | Runs the whole Phase 3 chain on the CPU (or, with `--gpu`, on the GPU in mixed precision) with 2-minute data slices and 300 steps, and checks the loss falls, checkpoints exist and metrics come out. Exit code 0 means Phase 3 is done. |
 | [scripts/step_rate.py](../../scripts/step_rate.py) | Phase 5: measures the steps per second of runs that are training right now, and each GPU's memory and load. |
@@ -134,6 +140,14 @@ settings, and `select_checkpoint.py` and `untrained_baseline.py` reuse `synthesi
 | File | What it does |
 | --- | --- |
 | [scripts/analyze.py](../../scripts/analyze.py) | Merges all 50 runs' per-clip test scores with the real recordings of the same sentences and derives excess WER, normalized SIM and failure rate; marks non-converged runs; bootstraps paired 95% intervals over sentences; fits the loss per halving per arm and target and the mixed model `metric ~ arm * log2(minutes) + (1 \| speaker) + (1 \| sentence)` (plus three robustness fits) with `statsmodels`; computes the data-efficiency ratio and breakdown points; draws the figures; and writes a verdict on H1–H3. Writes `reports/analysis.md` and `reports/analysis/` (figures and CSVs); exit code 0 means its input checks passed. |
+
+### Scripts: demo app (Phase 8)
+
+| File | What it does |
+| --- | --- |
+| [scripts/demo_models.py](../../scripts/demo_models.py) | The model table: for every combination of arm, target, level, seed, subset and checkpoint step, the run, speaker ID, checkpoint file and status (trained, stand-in, untrained, pretrained or missing). Built from `configs/runs.csv`, so runs added later appear without code changes; the untrained level and Matcha's VCTK model are fixed entries. Run on its own, it prints the counts by status. |
+| [scripts/demo_app.py](../../scripts/demo_app.py) | The Gradio page at `http://localhost:7860` (this Mac only, no public link). Turns text into IPA with `data_utils.phonemize`, splits long text into sentences, and synthesizes with `synthesize.synthesize_waveform` on the CPU: a test sentence uses its clip ID's seed and phonemes, so it is the study's clip; other text uses a seed from the text. Keeps the 20 most recently used models in memory and plays the real recording and vocoder-only copy of a test sentence. `DemoApp.generate` is the Generate button. |
+| [scripts/demo_check.py](../../scripts/demo_check.py) | Tests the page without a browser through `DemoApp.generate`: every available model returns audio, every test sentence finds its references, bad inputs give messages, long text is split and repeatable, and three test sentences come out identical to `synthesize.py`. `--stand-ins` ignores `checkpoints/demo/`. Exit code 0 means Phase 8 is done. |
 
 ### Configs
 

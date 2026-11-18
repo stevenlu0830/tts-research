@@ -4,12 +4,18 @@
     # via -r requirements.in
 absl-py==2.5.1
     # via tensorboard
+aiofiles==23.2.1
+    # via gradio
 aiohappyeyeballs==2.7.1
     # via aiohttp
 aiohttp==3.14.5
     # via fsspec
 aiosignal==1.4.0
     # via aiohttp
+annotated-doc==0.0.6
+    # via
+    #   fastapi
+    #   typer
 annotated-types==0.8.0
     # via pydantic
 antlr4-python3-runtime==4.9.3
@@ -19,7 +25,10 @@ antlr4-python3-runtime==4.9.3
 anyio==4.15.1
     # via
     #   cwevals
+    #   fastapi
+    #   gradio
     #   httpx
+    #   starlette
 async-timeout==5.0.1 ; python_full_version < '3.11'
     # via aiohttp
 attrs==26.1.0
@@ -28,6 +37,7 @@ attrs==26.1.0
     #   phonemizer
 audioop-lts==0.2.2 ; python_full_version >= '3.13'
     # via
+    #   gradio
     #   standard-aifc
     #   standard-sunau
 audioread==3.1.0
@@ -46,6 +56,7 @@ charset-normalizer==3.5.2
 click==8.5.0
     # via
     #   jiwer
+    #   uvicorn
     #   wandb
 cloudpickle==3.1.2
     # via joblib
@@ -54,6 +65,7 @@ colorama==0.4.6 ; sys_platform == 'win32'
     #   colorlog
     #   pytest
     #   tqdm
+    #   typer
 colorlog==6.12.0
     # via hydra-colorlog
 conformer==0.3.2
@@ -90,8 +102,14 @@ exceptiongroup==1.3.1 ; python_full_version < '3.11'
     # via
     #   anyio
     #   pytest
+fastapi==0.162.5 ; python_full_version < '3.11'
+    # via gradio
+fastapi==0.163.1 ; python_full_version >= '3.11'
+    # via gradio
 fastdtw==0.3.4
     # via -r requirements.in
+ffmpy==1.0.0
+    # via gradio
 filelock==4.1.0 ; python_full_version < '3.11'
     # via
     #   diffusers
@@ -118,6 +136,7 @@ frozenlist==1.8.0
     #   aiosignal
 fsspec==2026.9.0
     # via
+    #   gradio-client
     #   huggingface-hub
     #   lightning
     #   pytorch-lightning
@@ -126,18 +145,30 @@ gdown==6.4.2
     # via matcha-tts
 googleapis-common-protos==1.75.5
     # via opentelemetry-exporter-otlp-proto-http
+gradio==5.14.0
+    # via -r requirements.in
+gradio-client==1.7.0
+    # via gradio
 grpcio==1.84.0
     # via tensorboard
 h11==0.16.0
-    # via httpcore
+    # via
+    #   httpcore
+    #   uvicorn
 httpcore==1.0.9
     # via httpx
 httpx==0.28.1
-    # via cwevals
+    # via
+    #   cwevals
+    #   gradio
+    #   gradio-client
+    #   safehttpx
 huggingface-hub==0.25.2
     # via
     #   -r requirements.in
     #   diffusers
+    #   gradio
+    #   gradio-client
     #   mlx-whisper
     #   speechbrain
     #   tokenizers
@@ -167,7 +198,9 @@ interface-meta==2.0.1
 jaraco-functools==4.6.0
     # via inflect
 jinja2==3.1.6
-    # via torch
+    # via
+    #   gradio
+    #   torch
 jiwer==4.0.0
     # via -r requirements.in
 joblib==1.6.0
@@ -197,8 +230,9 @@ markdown==3.11.2 ; python_full_version >= '3.11'
     # via tensorboard
 markdown-it-py==4.2.0
     # via rich
-markupsafe==3.0.4
+markupsafe==2.1.5
     # via
+    #   gradio
     #   jinja2
     #   werkzeug
 matplotlib==3.10.9 ; python_full_version < '3.11'
@@ -256,6 +290,7 @@ numpy==1.26.4
     #   diffusers
     #   fastdtw
     #   formulaic
+    #   gradio
     #   librosa
     #   matcha-tts
     #   matplotlib
@@ -317,6 +352,7 @@ omegaconf==2.3.1
     # via hydra-core
 opentelemetry-api==1.45.1
     # via
+    #   fastapi
     #   opentelemetry-exporter-http-transport
     #   opentelemetry-exporter-otlp-proto-http
     #   opentelemetry-sdk
@@ -341,8 +377,12 @@ opentelemetry-sdk==1.45.1
     #   wandb
 opentelemetry-semantic-conventions==0.66b1
     # via opentelemetry-sdk
+orjson==3.13.0
+    # via gradio
 packaging==26.3
     # via
+    #   gradio
+    #   gradio-client
     #   huggingface-hub
     #   hydra-core
     #   lazy-loader
@@ -359,15 +399,10 @@ packaging==26.3
     #   torchmetrics
     #   transformers
     #   wandb
-pandas==2.3.3 ; python_full_version < '3.11' or python_full_version >= '3.14'
+pandas==2.3.3
     # via
     #   formulaic
-    #   matcha-tts
-    #   seaborn
-    #   statsmodels
-pandas==3.0.6 ; python_full_version >= '3.11' and python_full_version < '3.14'
-    # via
-    #   formulaic
+    #   gradio
     #   matcha-tts
     #   seaborn
     #   statsmodels
@@ -375,15 +410,10 @@ patsy==1.0.3
     # via statsmodels
 phonemizer==3.4.0
     # via matcha-tts
-pillow==12.3.0 ; python_full_version < '3.11'
+pillow==11.3.0
     # via
     #   diffusers
-    #   matplotlib
-    #   tensorboard
-    #   torchvision
-pillow==13.0.0 ; python_full_version >= '3.11'
-    # via
-    #   diffusers
+    #   gradio
     #   matplotlib
     #   tensorboard
     #   torchvision
@@ -414,9 +444,14 @@ pycparser==3.11 ; implementation_name != 'PyPy'
 pydantic==2.14.1
     # via
     #   cwevals
+    #   fastapi
+    #   gradio
+    #   typer
     #   wandb
 pydantic-core==2.50.1
     # via pydantic
+pydub==0.25.1
+    # via gradio
 pygments==2.21.0
     # via
     #   pytest
@@ -437,14 +472,19 @@ python-dateutil==3.0.0
     #   pandas
 python-dotenv==1.2.4
     # via rootutils
+python-multipart==0.0.32 ; python_full_version < '3.11'
+    # via gradio
+python-multipart==0.0.34 ; python_full_version >= '3.11'
+    # via gradio
 pytorch-lightning==2.6.6
     # via lightning
-pytz==2026.5 ; python_full_version < '3.11' or python_full_version >= '3.14'
+pytz==2026.5
     # via pandas
 pyworld==0.3.5
     # via -r requirements.in
 pyyaml==6.0.3
     # via
+    #   gradio
     #   huggingface-hub
     #   hyperpyyaml
     #   lightning
@@ -474,13 +514,19 @@ requests==2.34.2
     #   transformers
     #   wandb
 rich==15.0.0
-    # via matcha-tts
+    # via
+    #   matcha-tts
+    #   typer
 rootutils==1.0.7
     # via matcha-tts
 ruamel-yaml==0.18.17
     # via hyperpyyaml
 ruamel-yaml-clib==0.2.15 ; python_full_version < '3.15' and platform_python_implementation == 'CPython'
     # via ruamel-yaml
+ruff==0.17.5 ; sys_platform != 'emscripten'
+    # via gradio
+safehttpx==0.1.7
+    # via gradio
 safetensors==0.8.0
     # via
     #   diffusers
@@ -513,6 +559,8 @@ scipy==1.17.1 ; python_full_version >= '3.11'
     #   statsmodels
 seaborn==0.13.2
     # via matcha-tts
+semantic-version==2.10.0
+    # via gradio
 sentencepiece==0.2.2
     # via speechbrain
 setuptools==80.10.2
@@ -521,6 +569,8 @@ setuptools==80.10.2
     #   tensorboard
     #   torch
     #   triton
+shellingham==1.5.4 ; sys_platform != 'emscripten'
+    # via typer
 six==1.17.0
     # via python-dateutil
 sniffio==1.3.1
@@ -547,6 +597,10 @@ standard-sunau==3.13.0 ; python_full_version >= '3.13'
     # via
     #   audioread
     #   librosa
+starlette==0.52.1
+    # via
+    #   fastapi
+    #   gradio
 statsmodels==0.15.0
     # via -r requirements.in
 sympy==1.14.0
@@ -563,6 +617,8 @@ tokenizers==0.21.4
     # via transformers
 tomli==2.5.0 ; python_full_version < '3.11'
     # via pytest
+tomlkit==0.13.3
+    # via gradio
 torch==2.8.0
     # via
     #   -r requirements.in
@@ -604,6 +660,8 @@ triton==3.4.0 ; platform_machine == 'x86_64' and sys_platform == 'linux'
     # via torch
 typeguard==4.6.0
     # via inflect
+typer==0.29.1 ; sys_platform != 'emscripten'
+    # via gradio
 typing-extensions==4.16.0
     # via
     #   aiohttp
@@ -612,8 +670,11 @@ typing-extensions==4.16.0
     #   beautifulsoup4
     #   cwevals
     #   exceptiongroup
+    #   fastapi
     #   formulaic
     #   gdown
+    #   gradio
+    #   gradio-client
     #   grpcio
     #   huggingface-hub
     #   librosa
@@ -629,12 +690,16 @@ typing-extensions==4.16.0
     #   pydantic-core
     #   pytorch-lightning
     #   soundfile
+    #   starlette
     #   torch
     #   typeguard
     #   typing-inspection
+    #   uvicorn
     #   wandb
 typing-inspection==0.4.4
-    # via pydantic
+    # via
+    #   fastapi
+    #   pydantic
 tzdata==2026.5
     # via
     #   pandas
@@ -644,9 +709,14 @@ unidecode==1.4.0
 urllib3==2.8.0
     # via
     #   gdown
+    #   gradio
     #   requests
+uvicorn==0.54.0 ; sys_platform != 'emscripten'
+    # via gradio
 wandb==0.31.0
     # via -r requirements.in
+websockets==14.2
+    # via gradio-client
 werkzeug==3.1.9
     # via tensorboard
 wget==3.2

@@ -686,6 +686,37 @@ is about 3.8 GB; every 10k-step checkpoint of the 10 runs above (15 per run at 1
 **Done when:** `demo_check.py` passes with the stand-in models, and the page opens at
 `http://localhost:7860` and plays a clip for any choice.
 
+**Progress:** done (2026-11-17). Built after Phase 6, so the trained models were already on the Mac:
+`demo_check.py --stand-ins` passes 20/20 (36 stand-ins, 18 untrained models, VCTK; 0.3 min) and
+`demo_check.py` passes 19/19 on the trained models (all 383 entries of the model table return audio,
+none missing; 2.5 min). The page was tried in a browser: test sentence with references, the pilot
+(step 180k), the untrained level, the VCTK model and the error messages. `synthesize.py`'s output is
+byte-for-byte unchanged by the shared `synthesize_waveform` (9 clips compared). Decisions made while
+doing it:
+
+- **Gradio 5.14 in the main environment.** Adding Gradio left torch and numpy unchanged; it lowered
+  pillow (12.3 to 11.3) and markupsafe (3.0 to 2.1). `huggingface_hub<0.26` caps Gradio at 5.14,
+  whose `gradio_client` crashes on every page load with pydantic 2.11 or later ("argument of type
+  'bool' is not iterable"). `demo_app.patch_gradio_client` reads those schemas the way later
+  releases do; it only touches the description of the page's API.
+- **Stand-ins only in the main menu.** A run that is not trained shows its Phase 4 random-weight
+  model only for seed 1, first subset and the selected checkpoint; advanced options without a
+  checkpoint are *missing* and not offered on the page.
+- **Clips do not depend on what the model said before.** Matcha's text encoder caches its rotary
+  position tables at the longest input seen so far, and a shorter sentence reusing them comes out
+  about 1e-7 different (a few steps of 24-bit audio, inaudible); `demo_check.py` found it. The app
+  clears that cache before each sentence, so every clip equals a freshly loaded model's, and
+  `synthesize.py` on the same sentence gives the identical waveform. `synthesize.py` itself is left
+  as it is, so within one run its later clips can carry this inaudible difference.
+- **espeak-ng never produced an unknown symbol** for any printable character (english_cleaners2 turns
+  all text into ASCII first), so the unknown-symbol message is checked on made-up phonemes. Text with
+  nothing to say (emoji, a dash alone) gets its own message; emoji used to crash the phonemizer.
+- **The VCTK model reads the IPA as it is:** it was trained with `english_cleaners2` on raw text, so
+  `synthesize.model_cleaners` gives it `phonemes_passthrough`, the same text it would have produced.
+
+Phase 9's steps 1 and 3 are therefore already done; step 2 (scores next to the audio) and the
+listening check remain.
+
 ## Phase 9: Demo with trained models
 
 The main menu needs only Phase 6's seed-1 runs (stages 1 and 2), so it can be switched over before

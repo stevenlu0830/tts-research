@@ -44,3 +44,7 @@ setuptools<81
 
 # Analysis (Phase 7, scripts/analyze.py): the mixed model with crossed speaker and sentence effects.
 statsmodels
+
+# Demo app (Phase 8, scripts/demo_app.py): the local web page that speaks typed text with any model.
+# huggingface_hub<0.26 above caps it at 5.14; it lowers pillow to 11.x and markupsafe to 2.x, not torch or numpy.
+gradio

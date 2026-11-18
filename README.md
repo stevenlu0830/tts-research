@@ -293,7 +293,7 @@ configs/
   experiment/    # one Matcha Hydra config per run, written by make_grid.py   [Phase 3]
   queue.txt      # the 50 main runs in Phase 6 priority order                  [Phase 3]
   callbacks/, logger/  # step-based checkpoints; TensorBoard + CSV (+ W&B) logging [Phase 3]
-scripts/         # data prep, grid generation, run queue, synthesis, evaluation
+scripts/         # data prep, grid generation, run queue, synthesis, evaluation, analysis, demo app
 reports/         # data reports [Phase 1]; evaluation reference scores, eval_references.md [Phase 2];
                  # untrained-model floor, untrained_baseline.md [Phase 4]; pilot.md [Phase 5];
                  # verdicts, figures and tables, analysis.md + analysis/ [Phase 7]
@@ -436,6 +436,27 @@ It merges all 50 runs' per-clip scores with the real recordings', derives excess
 and failure rate, fits the loss per halving and the mixed model for H1 (`statsmodels`), bootstraps
 paired 95% intervals over sentences, computes the data-efficiency ratio and breakdown points, and
 writes a verdict on each hypothesis. It takes about a minute and needs no GPU.
+
+### Demo app (Phase 8)
+
+A local web page that says any text with any model of the study, for showing the results and for
+listening beyond the 100 test sentences:
+
+```bash
+.venv/bin/python scripts/demo_app.py               # then open http://localhost:7860
+.venv/bin/python scripts/demo_check.py             # the same without a browser; exit code 0 = Phase 8 done
+.venv/bin/python scripts/demo_check.py --stand-ins # as before Phase 6: random-weight stand-ins
+```
+
+Type text (up to 500 characters) or pick one of the speaker's test sentences, choose speaker A, B
+or C and a model (Independent, G3 or G+, untrained or at 10, 30, 60 or 120 minutes, or Matcha's
+pretrained VCTK model) and press Generate. "Advanced options" add the second seed, the second
+10-minute subset, the two pilot runs and every 10k-step checkpoint of the seed-1 runs at 10 and 120
+minutes. A test sentence also plays the real recording and its vocoder-only copy. The page uses the
+study's synthesis exactly (`synthesize.synthesize_waveform`, on the CPU), runs on this Mac only, and
+never makes a public link, because the models imitate real people's voices. It loads the weights-only
+models in `checkpoints/demo/`, the untrained models in `outputs/untrained/` and the VCTK model in
+`checkpoints/pretrained/`; `demo_models.py` prints which choice plays which checkpoint.
 
 ### Dependencies
 
