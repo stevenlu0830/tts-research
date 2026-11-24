@@ -1,4 +1,4 @@
-"""Phase 8 done check: the demo app without a browser.
+"""Phase 8 and 9 done check: the demo app without a browser.
 
 Calls DemoApp.generate, the function behind the page's Generate button, and checks that:
   1. every entry of the model table that is not missing returns audio, including the untrained
@@ -10,11 +10,26 @@ Calls DemoApp.generate, the function behind the page's Generate button, and chec
   4. long text is split into sentences: the clip equals its sentences said one by one and joined
      with the pause, and generating twice gives the same audio, also after a longer text;
   5. for 3 test sentences (one per target and arm), the app and synthesize.py give the same
-     waveform on the same device, so the page plays exactly what the study evaluated.
+     waveform on the same device, so the page plays what the study's synthesis makes;
+Phase 9, with the trained models:
+  6. every main-menu choice plays a trained model (none missing, no stand-in), and so does every
+     option of a run that finished in Phase 6 (results/<run>/DONE);
+  7. every clip comes with its scores: trained and untrained models show their own WER, SIM and
+     UTMOS (demo_scores.py), the VCTK model and stand-ins none, and the "did not converge" label is on
+     exactly the runs Phase 7 marks;
+  8. at 120 min, each arm's clip of the same two sentences, for each speaker, sounds like the chosen
+     speaker: its WavLM SIM is highest with that speaker's dev recordings among A, B and C (so the
+     speaker ID reaches G3 and G+), and HuBERT hears the words (WER at most 25%). The 9 clips and
+     one real recording per speaker are kept in outputs/demo_check/ for listening.
+The help page (demo_help.py):
+  9. it is served at /help and linked from the top of the page, and the number of voices it states
+     for each arm (1, 3, 10) and the VCTK model's table size match the checkpoints, and the VCTK
+     speakers the page offers fit in its table.
 
 --stand-ins ignores checkpoints/demo/, so every main-menu model is a Phase 4 random-weight stand-in
 and the advanced options are missing: the state Phase 8 was built for, before Phase 6's models.
-Without it the trained models are used where they exist (about 380 entries, 6-8 minutes).
+Checks 6 and 8 then do not apply (random weights have no voice). Without it the trained models are
+used where they exist (383 entries, about 4 minutes on the M4 Pro).
 
 Usage: .venv/bin/python scripts/demo_check.py [--stand-ins]
 Exit code 0 = all checks passed.
@@ -22,6 +37,7 @@ Exit code 0 = all checks passed.
 
 import argparse
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -33,13 +49,19 @@ from tqdm import tqdm
 
 import data_utils as du
 import demo_app as da
+import demo_help
 import demo_models as dm
+import demo_scores as ds
 import synthesize as syn
 
 SWEEP_TEXT = "Hello, this is a quick check of the demo."
 MIN_SEC = 0.2  # shortest clip that counts as audio
 LONG_TEXT = da.EXAMPLES[-1]  # three sentences
 SAME_AS_STUDY = [("A", "S", 120), ("B", "G3", 30), ("C", "G+", 10)]  # target, arm, level
+SPEAKER_TEXT = f"{da.EXAMPLES[1]} {da.EXAMPLES[0]}"  # two sentences, none of them in the data
+SPEAKER_LEVEL = 120
+MAX_SPEAKER_WER = 0.25  # "HuBERT hears the words": a few words wrong out of 21 at most
+LISTEN_DIR = "outputs/demo_check"  # the speaker check's clips, for listening
 
 
 def is_audio(result):
@@ -61,7 +83,7 @@ def check_models(app):
         for vctk in speakers:
             r = app.generate(SWEEP_TEXT, e.arm, e.target, e.level, vctk or 0, e.seed, e.subset, e.step)
             ok, detail = is_audio(r)
-            if not ok or r.entry != e:
+            if not ok or r.entry != e or r.scores is None:
                 failures.append(f"{e.run} {e.target} step {e.step}: {detail}")
             by_status[e.status] = by_status.get(e.status, 0) + 1
     detail = ", ".join(f"{n} {s}" for s, n in sorted(by_status.items()))
@@ -165,6 +187,128 @@ def check_same_as_study(app):
     return results
 
 
+def check_table(app, stand_ins):
+    """6. The main menu plays trained models, and so does every option of a finished run."""
+    main_menu = [e for e in app.table.entries if e.is_default and e.level != dm.UNTRAINED and e.arm != dm.VCTK]
+    by_status = {}
+    for e in main_menu:
+        by_status[e.status] = by_status.get(e.status, 0) + 1
+    detail = ", ".join(f"{n} {s}" for s, n in sorted(by_status.items()))
+    if stand_ins:
+        return [("main menu: every choice has a model (stand-ins)", "missing" not in by_status, detail)]
+    finished = {e.run for e in app.table.entries if du.repo_path(f"results/{e.run}/DONE").exists()}
+    of_finished = [e for e in app.table.entries if e.run in finished and e.level != dm.UNTRAINED]
+    not_trained = sorted({f"{e.run} step {e.step}" for e in of_finished if e.status != "trained"})
+    return [
+        ("main menu: every choice plays a trained model", by_status == {"trained": len(main_menu)}, f"{detail} of {len(main_menu)}"),
+        (
+            "every option of a finished run plays a trained model",
+            bool(finished) and not not_trained,
+            f"{len(of_finished) - len(not_trained)}/{len(of_finished)} options of {len(finished)} finished runs"
+            + (f"; not trained: {', '.join(not_trained[:3])}" if not_trained else ""),
+        ),
+    ]
+
+
+def check_scores(app, stand_ins):
+    """7. Every model's clip comes with its scores and Phase 7's label."""
+    bad, labelled, counts = [], set(), {"with scores": 0, "without": 0}
+    for e in (e for e in app.table.entries if e.available):
+        card = app.scores.card(e)
+        should = e.status in ("trained", "untrained")
+        has = card.this is not None and card.this.complete()
+        counts["with scores" if has else "without"] += 1
+        if has != should or (should and len(card.rows) < 3) or (not has and not card.note):
+            bad.append(f"{e.run} {e.target} step {e.step}")
+        if card.non_converged and e.step is None:
+            labelled.add((e.run, e.target))
+    results = [(
+        "every model shows its scores (trained, untrained) or says why not (VCTK, stand-in)",
+        not bad,
+        f"{counts['with scores']} with scores, {counts['without']} without" + (f"; wrong: {', '.join(bad[:3])}" if bad else ""),
+    )]
+    if not stand_ins:
+        runs = ds._read(ds.ANALYSIS)
+        phase7 = set() if runs is None else {(r.run, r.target) for r in runs.itertuples() if r.non_converged and r.target != "all"}
+        detail = ", ".join(f"{r} ({t})" for r, t in sorted(labelled)) or "none"
+        results.append(('"did not converge" is on exactly the runs Phase 7 marks', runs is not None and labelled == phase7, detail))
+    return results
+
+
+def check_speakers(app):
+    """8. At 120 min every arm sounds like the chosen speaker and says the words."""
+    import evaluate as ev
+
+    cfg = du.load_config()
+    targets = {label: str(t["reader"]) for label, t in cfg["targets"].items()}
+    listen = du.repo_path(LISTEN_DIR)
+    shutil.rmtree(listen, ignore_errors=True)
+    listen.mkdir(parents=True)
+    clips = []  # (target, arm, wav path)
+    for target in targets:
+        for arm in ("S", "G3", "G+"):
+            r = app.generate(SPEAKER_TEXT, arm, target, SPEAKER_LEVEL)
+            if r.error:
+                return [(f"{arm} {SPEAKER_LEVEL} min sounds like speaker {target}", False, r.error)]
+            path = listen / f"{SPEAKER_LEVEL}min_{target}_{dm.ARM_NAMES[arm].replace('+', 'plus')}.wav"
+            shutil.copy(r.path, path)
+            clips.append((target, arm, path))
+        shutil.copy(app.test_sentences[target][0].real, listen / f"real_{target}.wav")
+
+    device = ev.pick_device()
+    audio = [ev.load_16k(p) for _, _, p in clips]
+    readers = list(targets.values())
+    sims = ev.run_isolated(ev.similarity_matrix, "wavlm", audio, [p.stem for _, _, p in clips], readers, device)
+    hyps = ev.run_isolated(ev.transcribe_hubert, audio, device)
+    wers = [w for w, _ in ev.error_rates([ev.normalize_text(SPEAKER_TEXT)] * len(clips), hyps)]
+
+    results = []
+    labels = list(targets)
+    for (target, arm, _), sim, wer in zip(clips, sims, wers):
+        closest = labels[int(np.argmax(sim))]
+        others = ", ".join(f"{t} {sim[i]:.3f}" for i, t in enumerate(labels) if t != target)
+        ok = closest == target and wer <= MAX_SPEAKER_WER
+        detail = f"SIM {sim[labels.index(target)]:.3f} with {target} (others: {others}), WER {100 * wer:.0f}%"
+        results.append((f"{dm.ARM_NAMES[arm]} {SPEAKER_LEVEL} min sounds like speaker {target} and says the words", ok, detail))
+    return results
+
+
+def check_help(app):
+    """9. The help page is served at /help, linked from the page, and its numbers match the study."""
+    import torch
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    server = FastAPI()
+    demo_help.add_route(server)
+    response = TestClient(server).get(demo_help.PATH)
+    linked = f"]({demo_help.PATH})" in da.INTRO
+    results = [(
+        "help page served and linked from the demo page",
+        response.status_code == 200 and linked,
+        f"GET {demo_help.PATH}: HTTP {response.status_code}, {len(response.text):,} characters; link in the intro: {linked}",
+    )]  # fmt: skip
+
+    # The voices it states per arm are the speaker tables of the checkpoints the page plays.
+    facts = demo_help.load_facts()
+    found = {}
+    for arm in facts.voices:
+        entry = app.table.get(arm, "A", SPEAKER_LEVEL)
+        ckpt = torch.load(du.repo_path(entry.ckpt), map_location="cpu", weights_only=False, mmap=True)
+        found[arm] = int(ckpt["hyper_parameters"]["n_spks"])
+    lo, hi = facts.vctk_offered
+    vctk = int(torch.load(du.repo_path(dm.VCTK_CKPT), map_location="cpu", weights_only=False, mmap=True)["hyper_parameters"]["n_spks"])
+    ok = found == facts.voices and vctk == facts.vctk_rows and 0 <= lo <= hi < vctk
+    stated = ", ".join(f"{dm.ARM_NAMES[a]} {n}" for a, n in facts.voices.items())
+    results.append((
+        "help page's voice counts match the checkpoints",
+        ok,
+        f"page: {stated}, VCTK {facts.vctk_rows} rows ({lo}-{hi} offered); checkpoints: "
+        + ", ".join(f"{dm.ARM_NAMES[a]} {n}" for a, n in found.items()) + f", VCTK {vctk}",
+    ))  # fmt: skip
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--stand-ins", action="store_true", help="ignore checkpoints/demo/ (as before Phase 6)")
@@ -178,6 +322,9 @@ def main():
         results = []
         for check in (check_references, check_bad_inputs, check_long_text, check_same_as_study, check_models):
             results += check(app)
+        results += check_table(app, args.stand_ins) + check_scores(app, args.stand_ins) + check_help(app)
+        if not args.stand_ins:
+            results += check_speakers(app)
 
     print()
     for name, ok, detail in results:

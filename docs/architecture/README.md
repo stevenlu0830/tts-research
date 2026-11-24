@@ -12,7 +12,7 @@ phase-by-phase plan is in [docs/plan/README.md](../plan/README.md).
   - [Scripts: evaluation (Phase 2)](#scripts-evaluation-phase-2)
   - [Scripts: training harness (Phase 3)](#scripts-training-harness-phase-3)
   - [Scripts: analysis (Phase 7)](#scripts-analysis-phase-7)
-  - [Scripts: demo app (Phase 8)](#scripts-demo-app-phase-8)
+  - [Scripts: demo app (Phases 8 and 9)](#scripts-demo-app-phases-8-and-9)
   - [Configs](#configs)
   - [Data, reports and docs](#data-reports-and-docs)
   - [Matcha-TTS files this project relies on](#matcha-tts-files-this-project-relies-on)
@@ -73,12 +73,15 @@ The pipeline, with the files each step reads (left) and writes (right):
  results/<run>/metrics.csv (all 50 runs), reports/eval_references/, reports/untrained_baseline/
                ──► analyze.py: merge, bootstrap, slopes, mixed models ──► reports/analysis.md + figures and CSVs
 
- Phase 8: demo app (Mac)
+ Phases 8 and 9: demo app (Mac)
  checkpoints/demo/ (weights-only checkpoints, exported on the pod by run_queue.sh),
- outputs/untrained/, matcha_vctk.ckpt, real and vocoder-only test clips
+ outputs/untrained/, matcha_vctk.ckpt, real and vocoder-only test clips,
+ results/summary.csv, reports/analysis/runs.csv, reports/untrained_baseline/, reports/eval_references/
                ──► demo_models.py: which checkpoint plays for each choice (from configs/runs.csv)
-                   demo_app.py: text + speaker + model ► synthesize.synthesize_waveform ► audio at http://localhost:7860
-                   demo_check.py    ── exit code 0 = Phase 8 done
+                   demo_scores.py: each model's test scores and Phase 7's "did not converge" label
+                   demo_app.py: text + speaker + model ► synthesize.synthesize_waveform ► audio + scores at http://localhost:7860
+                   demo_help.py: the help page at http://localhost:7860/help (study and model architecture)
+                   demo_check.py    ── exit code 0 = Phases 8 and 9 done
 ```
 
 Three design choices run through all of it:
@@ -141,13 +144,15 @@ made by `synthesize.synthesize_waveform`, which `synthesize.py` and the demo app
 | --- | --- |
 | [scripts/analyze.py](../../scripts/analyze.py) | Merges all 50 runs' per-clip test scores with the real recordings of the same sentences and derives excess WER, normalized SIM and failure rate; marks non-converged runs; bootstraps paired 95% intervals over sentences; fits the loss per halving per arm and target and the mixed model `metric ~ arm * log2(minutes) + (1 \| speaker) + (1 \| sentence)` (plus three robustness fits) with `statsmodels`; computes the data-efficiency ratio and breakdown points; draws the figures; and writes a verdict on H1–H3. Writes `reports/analysis.md` and `reports/analysis/` (figures and CSVs); exit code 0 means its input checks passed. |
 
-### Scripts: demo app (Phase 8)
+### Scripts: demo app (Phases 8 and 9)
 
 | File | What it does |
 | --- | --- |
 | [scripts/demo_models.py](../../scripts/demo_models.py) | The model table: for every combination of arm, target, level, seed, subset and checkpoint step, the run, speaker ID, checkpoint file and status (trained, stand-in, untrained, pretrained or missing). Built from `configs/runs.csv`, so runs added later appear without code changes; the untrained level and Matcha's VCTK model are fixed entries. Run on its own, it prints the counts by status. |
-| [scripts/demo_app.py](../../scripts/demo_app.py) | The Gradio page at `http://localhost:7860` (this Mac only, no public link), opened in Google Chrome once the server is up (the default browser without Chrome; `--no-browser` skips it). Turns text into IPA with `data_utils.phonemize`, splits long text into sentences, and synthesizes with `synthesize.synthesize_waveform` on the CPU: a test sentence uses its clip ID's seed and phonemes, so it is the study's clip; other text uses a seed from the text. Keeps the 20 most recently used models in memory and plays the real recording and vocoder-only copy of a test sentence. `DemoApp.generate` is the Generate button. |
-| [scripts/demo_check.py](../../scripts/demo_check.py) | Tests the page without a browser through `DemoApp.generate`: every available model returns audio, every test sentence finds its references, bad inputs give messages, long text is split and repeatable, and three test sentences come out identical to `synthesize.py`. `--stand-ins` ignores `checkpoints/demo/`. Exit code 0 means Phase 8 is done. |
+| [scripts/demo_scores.py](../../scripts/demo_scores.py) | Phase 9: the scores shown under each clip. For a model-table entry, its WER, SIM and UTMOS on the speaker's 100 test sentences (`results/summary.csv`; the untrained level from `reports/untrained_baseline/`; a 10k-step checkpoint shows its run's selected checkpoint plus its own dev scores from `results/<run>/selection.csv`), reference rows for the real recordings, their vocoder copies and the untrained model, and Phase 7's "did not converge" label (`reports/analysis/runs.csv`). The VCTK model and stand-ins have none. Run on its own, it prints every main-menu model's scores. |
+| [scripts/demo_app.py](../../scripts/demo_app.py) | The Gradio page at `http://localhost:7860` (this Mac only, no public link), opened in Google Chrome once the server is up (the default browser without Chrome; `--no-browser` skips it). Turns text into IPA with `data_utils.phonemize`, splits long text into sentences, and synthesizes with `synthesize.synthesize_waveform` on the CPU: a test sentence uses its clip ID's seed and phonemes, as `synthesize.py` does (the trained models' study clips were made on a GPU, whose noise for the same seed differs, so the page plays a new sample of the same model); other text uses a seed from the text. Keeps the 20 most recently used models in memory, plays the real recording and vocoder-only copy of a test sentence, and shows the model's scores and label from `demo_scores.py` under the clip. `DemoApp.generate` is the Generate button. |
+| [scripts/demo_help.py](../../scripts/demo_help.py) | The help page, served by `demo_app.py` at `/help` (Gradio 5.14 has no multi-page support, so it is one more route on Gradio's FastAPI server) and linked from the top of the page. A plain HTML page for a first-time visitor: the three kinds of model, a diagram of Matcha-TTS from text and speaker number to audio, the speaker table, how the models were trained and chosen, and what Generate does. The speakers, minutes, voices per arm, step budget and sentence counts are read from `configs/`. Run on its own, it writes `outputs/demo_help.html`. |
+| [scripts/demo_check.py](../../scripts/demo_check.py) | Tests the page without a browser through `DemoApp.generate`: every available model returns audio, every test sentence finds its references, bad inputs give messages, long text is split and repeatable, and three test sentences come out identical to `synthesize.py`. Phase 9 adds: the main menu and every option of a finished run play trained models, every clip comes with its scores and the label sits on exactly Phase 7's runs, and at 120 min each arm sounds like the chosen speaker (highest WavLM SIM among A, B and C, HuBERT WER at most 25%; clips kept in `outputs/demo_check/`). Check 9: the help page is served at `/help` and linked, and the voices it states per arm match the checkpoints' speaker tables. `--stand-ins` ignores `checkpoints/demo/`. Exit code 0 means Phases 8 and 9 are done. |
 
 ### Configs
 

@@ -437,7 +437,7 @@ and failure rate, fits the loss per halving and the mixed model for H1 (`statsmo
 paired 95% intervals over sentences, computes the data-efficiency ratio and breakdown points, and
 writes a verdict on each hypothesis. It takes about a minute and needs no GPU.
 
-### Demo app (Phase 8)
+### Demo app (Phases 8 and 9)
 
 A local web page that says any text with any model of the study, for showing the results and for
 listening beyond the 100 test sentences:
@@ -445,19 +445,29 @@ listening beyond the 100 test sentences:
 ```bash
 .venv/bin/python scripts/demo_app.py               # opens http://localhost:7860 in Google Chrome
 .venv/bin/python scripts/demo_app.py --no-browser  # start the page without opening a browser
-.venv/bin/python scripts/demo_check.py             # the same without a browser; exit code 0 = Phase 8 done
+.venv/bin/python scripts/demo_check.py             # the same without a browser; exit code 0 = Phases 8 and 9 done
 .venv/bin/python scripts/demo_check.py --stand-ins # as before Phase 6: random-weight stand-ins
+.venv/bin/python scripts/demo_scores.py            # print every main-menu model's test scores
 ```
 
 Type text (up to 500 characters) or pick one of the speaker's test sentences, choose speaker A, B
 or C and a model (Independent, G3 or G+, untrained or at 10, 30, 60 or 120 minutes, or Matcha's
 pretrained VCTK model) and press Generate. "Advanced options" add the second seed, the second
 10-minute subset, the two pilot runs and every 10k-step checkpoint of the seed-1 runs at 10 and 120
-minutes. A test sentence also plays the real recording and its vocoder-only copy. The page uses the
-study's synthesis exactly (`synthesize.synthesize_waveform`, on the CPU), runs on this Mac only, and
-never makes a public link, because the models imitate real people's voices. It loads the weights-only
-models in `checkpoints/demo/`, the untrained models in `outputs/untrained/` and the VCTK model in
+minutes. A test sentence also plays the real recording and its vocoder-only copy. Under each clip,
+the page shows the model's scores on the speaker's 100 test sentences (WER, SIM, UTMOS) next to the
+real recordings, their vocoder copies and the untrained model, and marks the two runs Phase 7 found
+did not converge, so a model that babbles is visibly a result. The page uses the study's synthesis
+exactly (`synthesize.synthesize_waveform`, on the CPU), runs on this Mac only, and never makes a
+public link, because the models imitate real people's voices. It loads the weights-only models in
+`checkpoints/demo/`, the untrained models in `outputs/untrained/` and the VCTK model in
 `checkpoints/pretrained/`; `demo_models.py` prints which choice plays which checkpoint.
+
+A help page at `http://localhost:7860/help`, linked from the top of the demo page, explains the study
+at a high level: the three kinds of model (Independent, G3, G+), a diagram of what is inside one
+Matcha-TTS model, how one shared model speaks with several voices, and what happens when you press
+Generate. Its numbers are read from the configs (`demo_help.py`; run it on its own to write
+`outputs/demo_help.html` and view the page without the app).
 
 ### Dependencies
 

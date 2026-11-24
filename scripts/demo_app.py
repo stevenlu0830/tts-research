@@ -1,4 +1,4 @@
-"""Phase 8: the demo app, a local web page that says any text with any model of the study.
+"""Phase 8 and 9: the demo app, a local web page that says any text with any model of the study.
 
 Type text (or pick one of the target's test sentences), choose speaker A, B or C and a model
 (Independent, G3 or G+, untrained or trained on 10, 30, 60 or 120 minutes of the target's audio, or
@@ -11,12 +11,18 @@ The page plays what the study evaluated:
     then the checkpoint's own cleaners;
   - the same synthesis: synthesize.synthesize_waveform with the fixed settings (10 ODE steps,
     temperature 0.667, speaking rate 1.0, HiFi-GAN with the denoiser), on the CPU as synthesize.py;
-  - the same noise: a test sentence uses its clip ID's seed and its phonemes from the split file, so
-    it is the study's test clip, sample for sample; any other text uses a seed from its own text, so
-    the same sentence starts from the same noise in every model and generating twice gives the same
-    audio.
-For a test sentence of the chosen speaker, the page also plays the real recording and its
-vocoder-only copy (Phase 2), the best any model here can reach.
+  - the same noise seed: a test sentence uses its clip ID's seed and its phonemes from the split
+    file, as synthesize.py does; any other text uses a seed from its own text, so the same sentence
+    starts from the same noise in every model and generating twice gives the same audio.
+A test sentence comes out exactly as synthesize.py makes it on this Mac (demo_check.py checks it).
+It is not the trained models' own study clip, though: those were made on the GPU machine, whose
+random numbers for the same seed differ from the CPU's, so the page plays a new sample of the same
+model (the same length, different noise). For a test sentence of the chosen speaker, the page also
+plays the real recording and its vocoder-only copy (Phase 2), what a perfect model would give.
+
+Under each clip (Phase 9, demo_scores.py): the model's scores on the speaker's 100 test sentences
+(WER, SIM, UTMOS) next to the real recordings, their vocoder copies and the untrained model, and
+Phase 7's "did not converge" label, so a model that babbles is visibly a result, not a broken page.
 
 Long text is split into sentences (and sentences over 200 characters at a comma), synthesized one
 at a time and joined with a 0.25 s pause: Matcha was trained on 1-15 s clips. The 20 most recently
@@ -50,7 +56,9 @@ import soundfile as sf
 import torch
 
 import data_utils as du
+import demo_help
 import demo_models as dm
+import demo_scores as ds
 import eval_references as er
 import synthesize as syn
 
@@ -239,6 +247,7 @@ class Result:
     vocoded: str | None = None
     seconds: float = 0.0  # time taken to synthesize
     notes: list = field(default_factory=list)
+    scores: ds.Card | None = None  # the model's test scores (Phase 9)
 
     def summary(self):
         """What produced the clip, as plain-text parts (the page adds a coloured arm label)."""
@@ -266,6 +275,7 @@ class DemoApp:
 
     def __init__(self, demo_dir=dm.DEMO_DIR, stand_ins=False, device=None, out_dir=None):
         self.table = dm.load(demo_dir, stand_ins)
+        self.scores = ds.Scores(self.table)
         self.synth = Synthesizer(device)
         self.test_sentences = load_test_sentences()
         self.by_text = {}
@@ -310,10 +320,13 @@ class DemoApp:
 
         test = self.find_test_sentence(text, target)
         notes = []
-        if test:  # the study's test clip: its clip ID's seed and the phonemes it was synthesized from
+        if test:  # a test sentence: its clip ID's seed and the phonemes the study synthesized it from
             sentences = [(syn.sentence_seed(test.clip_id), test.phonemes)]
             if arm != dm.VCTK:  # the VCTK model was not part of the study
-                notes.append(f"test sentence {test.clip_id}, same text and noise seed as the study's clip")
+                notes.append(
+                    f"test sentence {test.clip_id}, with the study's phonemes and noise seed"
+                    + (" (a new sample: the study made its clips on a GPU, whose noise differs)" if entry.status == "trained" else "")
+                )
         else:
             try:
                 sentences = [(syn.sentence_seed(s), p) for s in split_sentences(text) if (p := to_phonemes(s))]
@@ -335,7 +348,7 @@ class DemoApp:
         refs = test is not None and test.target == target and arm != dm.VCTK
         return Result(
             wav=wav, sample_rate=sr, path=str(path), entry=entry, spk_id=spk_id, step=ckpt_step,
-            sentences=len(sentences), test=test, seconds=seconds, notes=notes,
+            sentences=len(sentences), test=test, seconds=seconds, notes=notes, scores=self.scores.card(entry),
             real=str(test.real) if refs else None, vocoded=str(test.vocoded) if refs else None,
         )  # fmt: skip
 
@@ -343,14 +356,16 @@ class DemoApp:
 # --- The page ----------------------------------------------------------------------------------
 
 DEFAULTS = {"seed": "1", "subset": "a", "step": "selected"}
-INTRO = """\
+INTRO = f"""\
 # Generic vs independent TTS: listen to the models
 - Type a sentence (or pick a test sentence), choose a speaker and a model, and press **Generate**.
 - *Independent* models (S) learned one target speaker alone.
 - **G3** learned the three targets together.
 - **G+** learned the three targets plus seven other speakers.
 - The minutes are how much of the target speaker's audio the model saw.
+- Under each clip: the model's scores from the study, next to the real recordings and an untrained model.
 - Synthesis uses exactly the study's settings, on this Mac's CPU.
+- New here? See [how the demo works]({demo_help.PATH}): the three kinds of model and what is inside one.
 """
 VCTK_NOTE = (
     "Matcha's own model, fully trained by Matcha's authors on the VCTK corpus. It shows what good Matcha "
@@ -365,6 +380,59 @@ def badge(arm):
     return (
         f'<span style="background:{colour};color:#1a1a1a;border-radius:4px;padding:1px 7px;'
         f'font-weight:600;margin-right:6px">{name}</span>'
+    )
+
+
+# The scores table (Phase 9). Neutral greys, so it reads in light and dark mode and does not
+# compete with the arm colours; the "did not converge" label is dark grey for the same reason.
+CELL = "padding:3px 10px;border-bottom:1px solid rgba(128,128,128,.3);text-align:left"
+NUM = "padding:3px 10px;border-bottom:1px solid rgba(128,128,128,.3);text-align:right;font-variant-numeric:tabular-nums"
+HEADERS = [("WER", "lower is better"), ("SIM", "higher is better"), ("UTMOS", "higher is better")]
+
+
+def not_converged_html(card):
+    if card is None or not card.non_converged:
+        return ""
+    return (
+        '<p style="margin:8px 0"><span style="background:#3b3b3b;color:#fff;border-radius:4px;padding:1px 7px;'
+        'font-weight:600;margin-right:6px">⚠ did not converge</span>'
+        f"Phase 7 marks this run as not converged: {html.escape(card.reason)}. What you hear is what the "
+        "model learned: a result of the study, not a fault of the page.</p>"
+    )
+
+
+def scores_html(card):
+    """The model's test scores next to the reference rows, with a plain-words legend."""
+    if card is None:
+        return ""
+    if not card.rows:
+        return f'<p style="margin-top:8px;opacity:.75">{html.escape(card.note)}</p>'
+
+    def value(i, x):
+        if x is None:
+            return "–"
+        return ds.pct(x) if i == 0 else f"{x:.3f}" if i == 1 else f"{x:.2f}"
+
+    head = f'<th style="{CELL}"></th>' + "".join(
+        f'<th style="{NUM}">{name} <span style="font-weight:400;opacity:.65">({hint})</span></th>' for name, hint in HEADERS
+    )
+    body = ""
+    for row in card.rows:
+        weight = "font-weight:700" if row.this else "opacity:.8"
+        cells = "".join(f'<td style="{NUM}">{value(i, x)}</td>' for i, x in enumerate(row.values()))
+        body += f'<tr style="{weight}"><td style="{CELL}">{html.escape(row.label)}</td>{cells}</tr>'
+    sim = "how close the voice is to the speaker's real recordings (WavLM)"
+    if card.sim_real is not None and card.sim_floor is not None:
+        sim += f": the speaker's own recordings score {card.sim_real:.2f}, other people's voices {card.sim_floor:.2f}"
+    legend = (
+        "<b>WER</b>: share of words a speech recognizer (HuBERT) gets wrong. "
+        f"<b>SIM</b>: {html.escape(sim)}. <b>UTMOS</b>: predicted naturalness, from 1 (bad) to 5 (excellent)."
+    )
+    return (
+        f'<div style="margin-top:12px"><b>{html.escape(card.title)}</b>'
+        f'<table style="border-collapse:collapse;margin:6px 0;width:auto"><thead><tr>{head}</tr></thead>'
+        f"<tbody>{body}</tbody></table>"
+        f'<p style="font-size:.9em;opacity:.8;margin:4px 0">{html.escape(card.note)} {legend}</p></div>'
     )
 
 
@@ -451,7 +519,10 @@ def build_page(app):
             message = f'<p style="color:#c0392b"><b>⚠ {html.escape(result.error)}</b></p>'
             return None, message, gr.update(visible=False), None, None
         items = "".join(f"<li>{html.escape(p)}</li>" for p in result.summary())
-        status = f'<div>{badge(result.entry.arm)}</div><ul style="margin-top:6px">{items}</ul>'
+        status = (
+            f'<div>{badge(result.entry.arm)}</div>{not_converged_html(result.scores)}'
+            f'<ul style="margin-top:6px">{items}</ul>{scores_html(result.scores)}'
+        )
         refs = result.real is not None
         return result.path, status, gr.update(visible=refs), result.real, result.vocoded
 
@@ -483,7 +554,7 @@ def build_page(app):
         status = gr.HTML()
         with gr.Row(visible=False) as refs_row:
             real = gr.Audio(label="Real recording of this sentence", type="filepath", interactive=False)
-            vocoded = gr.Audio(label="Vocoder-only copy (the best any model here can reach)", type="filepath", interactive=False)
+            vocoded = gr.Audio(label="Real recording through the vocoder (what a perfect model would give)", type="filepath", interactive=False)
 
         option_outputs = [level, speaker, vctk_speaker, vctk_note, advanced, advanced_box, seed, subset, step]
         option_inputs = [arm, level, speaker, seed, subset, advanced]
@@ -541,6 +612,9 @@ def main():
         allowed_paths=[str(du.repo_path("data/wavs")), str(du.repo_path(er.VOCODER_DIR)), str(app.out_dir)],
         prevent_thread_lock=True,  # return once the server is up, so the browser opens on a working page
     )
+    # Gradio 5.14 has no multi-page support, so the help page is one more route on its web server.
+    demo_help.add_route(page.app)
+    print(f"Help page: {local_url.rstrip('/')}{demo_help.PATH}")
     if not args.no_browser:
         open_in_chrome(local_url)
     page.block_thread()  # keep serving until Ctrl+C, as launch() does by default

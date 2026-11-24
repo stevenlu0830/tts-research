@@ -738,6 +738,49 @@ every 10k step of one run) side by side.
 *missing* in the main menu, and listening to one sentence per arm at 120 min, each sounds like the
 chosen speaker.
 
+**Progress:** done (2026-11-18). Step 1 needed no work: all 52 runs (50 + 2 pilots) and the 10
+every-step runs were already in `checkpoints/demo/`. Step 2 is `demo_scores.py`, shown under each
+clip by `demo_app.py`. Step 3: `demo_check.py` passes 32/32 on the trained models (all 383 entries return audio; 36/36
+main-menu choices and all 364 options of the 52 finished runs are trained, nothing missing; 3.7
+min) and 22/22 with `--stand-ins`. Decisions and findings:
+
+- **What the scores table shows.** The model's WER (HuBERT), SIM (WavLM) and UTMOS on the speaker's
+  100 test sentences, with three reference rows for the same speaker: the real recordings, their
+  vocoder copies, and the untrained model of the same arm (Phase 4, the floor). A legend says what
+  each metric means in plain words and what the speaker's own recordings and other people's voices
+  score on SIM. The untrained level shows its own Phase 4 scores; the VCTK model and stand-ins say
+  why they have none.
+- **"Did not converge" comes from Phase 7** (`reports/analysis/runs.csv`), so it sits on exactly
+  the two S-C 10-minute seed-2 runs; the two pilots, which Phase 7 did not analyse, get the dev-WER
+  half of the rule.
+- **10k-step checkpoints** were only scored on the dev sentences (during checkpoint selection), so
+  the table shows the run's selected checkpoint and a note gives that step's dev WER and SIM.
+- **The page's clip of a test sentence is not the study's clip.** It equals `synthesize.py`'s on the
+  Mac, but the study synthesized the trained models' clips on the GPU machine, and CUDA turns the
+  same seed into different noise than the CPU (checked on the pilot: same length, different
+  waveform). So the page plays a new sample of the same model, and only whole-test-set scores are
+  shown, not the study's score for that one sentence. The Phase 8 wording that called it "the
+  study's clip, sample for sample" is corrected.
+- **The vocoder copy is not the best on every metric:** S-A at 120 min beats it on SIM (0.712 vs
+  0.688) and UTMOS (4.05 vs 3.95), because the metrics also reward smooth output. Its player is now
+  labelled "what a perfect model would give" instead of "the best any model here can reach".
+- **The listening check is partly automatic.** `demo_check.py` says the same two sentences (not in
+  the data) with each arm at 120 min for each speaker and checks that WavLM finds the clip closest to
+  the chosen speaker among A, B and C (B and C are both men, so this also tests that G3 and G+ get the
+  right speaker ID) and that HuBERT hears the words. All 9 pass by a wide margin: SIM with the chosen
+  speaker 0.53–0.74, with the other two at most 0.12; WER 0% (5% for Independent on C, one word).
+  The 9 clips and one real recording per speaker are kept in `outputs/demo_check/` for the human
+  listening part.
+- **The compare view** (optional) was not built.
+- **A help page** was added afterwards (2026-11-18): `demo_help.py`, served by `demo_app.py` at
+  `http://localhost:7860/help` and linked from the top of the page. It explains the three kinds of
+  model, shows a diagram of Matcha-TTS from text and speaker number to audio, and says how the
+  models were trained and chosen and what Generate does. Gradio 5.14 has no multi-page support, so
+  the page is one more route on Gradio's web server. Its numbers come from `configs/`, and
+  `demo_check.py` check 9 compares the voices it states per arm with the checkpoints' speaker
+  tables (it caught a first draft that called the VCTK model's 0–107 range "108 speakers"; its
+  table has 109 rows). `demo_check.py` now passes 34/34 (3.5 min) and 24/24 with `--stand-ins`.
+
 ## Phase 10: Listening test
 
 Dropped in Phase 0: naturalness is measured with UTMOS only. If it comes back into scope, it needs
