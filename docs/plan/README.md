@@ -51,7 +51,7 @@ converter (espeak-ng) and the vocoder all work.
 1. **Download** Hi-Fi TTS (about 41 GB) to the Mac. Preprocessing needs no GPU, and the processed
    result is only about 4 GB to upload later.
 2. **`speaker_stats.py`:** hours of usable audio per speaker. Pick targets A, B and C (clean audio,
-   mixed gender); the other 7 become the pool. Output: `reports/speaker_stats.md`.
+   mixed gender); the other 7 become the pool. Output: `reports/1_speaker_stats.md`.
 3. **`prepare_data.py`:**
    - keep clips of 1–15 s;
    - drop clips whose ASR transcript has CER above about 5–10% (Whisper runs fast on Apple Silicon);
@@ -72,8 +72,8 @@ converter (espeak-ng) and the vocoder all work.
 
 **Progress:** done. `check_data.py` passes for all 52 run configurations (25 data configurations
 in `configs/data/`, runs in `configs/runs.csv`). Whisper rejected 0.6–2.4% of clips per speaker
-(`reports/prepare_data.md`); every split is within 0.3% of its target length (`splits/summary.md`);
-mel statistics per configuration are in `reports/data_configs.md`.
+(`reports/1_prepare_data.md`); every split is within 0.3% of its target length (`splits/summary.md`);
+mel statistics per configuration are in `reports/1_data_configs.md`.
 
 ## Phase 2: Evaluation pipeline
 
@@ -97,7 +97,7 @@ Build this before any training.
 different-speaker SIM, and the vocoder-only result sits just below the real recordings. If any of
 these fails, the metric setup is wrong, not the models.
 
-**Progress:** done. `scripts/eval_references.py` passes all 21 checks (`reports/eval_references.md`):
+**Progress:** done. `scripts/eval_references.py` passes all 21 checks (`reports/2_eval_references.md`):
 
 - Real-recording WER (HuBERT) is 1.4%, 1.6% and 0.7% for A, B and C.
 - Same-speaker SIM (WavLM) is 0.55–0.72, against a different-speaker floor of 0.07–0.08. No other
@@ -200,11 +200,11 @@ Steps:
    between levels.
 2. **Synthesize** each model's test sentences with `synthesize.py`, using the same fixed settings as
    every trained run.
-3. **Score** them with `evaluate.py` on every metric. Write `reports/untrained_baseline.md` with the
+3. **Score** them with `evaluate.py` on every metric. Write `reports/4_untrained_baseline.md` with the
    mean and range of each metric per arm and target, plus clip lengths, and keep the per-clip CSVs
    as for the Phase 2 references.
 
-**Done when:** all 10 untrained models have test metrics in `reports/untrained_baseline.md`, every
+**Done when:** all 10 untrained models have test metrics in `reports/4_untrained_baseline.md`, every
 metric gives a number for every clip (or each failure is understood and handled), WER is near or
 above 100%, and UTMOS is near the bottom of its scale (the smoke test's 300-step models scored
 about 1.3).
@@ -352,7 +352,7 @@ pilot runs train side by side, one per GPU, so the pilot takes half the time.
    disk, and it restarts only if nobody else has rented its GPUs in the meantime. Phase 6 rents a
    fresh 2× 4090 instance with about 300 GB of disk and repeats step 1. That takes about 30 minutes.
 6. **Write the pilot report** on the Mac: `.venv/bin/python scripts/pilot_report.py` writes
-   `reports/pilot.md` with the figures in `reports/pilot/`: dev WER and SIM per checkpoint, loss
+   `reports/5_pilot.md` with the figures in `reports/pilot/`: dev WER and SIM per checkpoint, loss
    curves, S-A against G+ on target A's test set, the go/no-go checks and the step budget.
 
 **Go/no-go:**
@@ -366,7 +366,7 @@ pilot runs train side by side, one per GPU, so the pilot takes half the time.
 
 ### Pilot result
 
-Run on 10–11 November 2026; the full report with figures is [reports/pilot.md](../../reports/pilot.md).
+Run on 10–11 November 2026; the full report with figures is [reports/5_pilot.md](../../reports/5_pilot.md).
 
 - **Go.** Both runs trained 200k steps and went through selection, test synthesis and evaluation on
   the cloud. G+ at 10 min is as intelligible as the vocoder allows: test HuBERT WER 1.25%, 1.76% and
@@ -525,7 +525,7 @@ or not: the offer shows the rate. Destroy each instance once its results are cop
 
 **Done when:** each hypothesis has a verdict backed by a number with a confidence interval.
 
-**Progress:** done. `scripts/analyze.py` writes [reports/analysis.md](../../reports/analysis.md) and
+**Progress:** done. `scripts/analyze.py` writes [reports/7_analysis.md](../../reports/7_analysis.md) and
 its figures and CSVs in `reports/analysis/` in about a minute on the Mac, and passes all 5 of its
 checks (all 50 runs present, every test sentence scored, pooled scores equal Phase 6's summary).
 Decisions made while doing it:

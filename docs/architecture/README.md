@@ -39,7 +39,7 @@ The pipeline, with the files each step reads (left) and writes (right):
 
 ```
  Phase 1: data (Mac)                                         writes
- hi_fi_tts_v0/ ──► speaker_stats.py ───────────────────────► reports/speaker_stats.md
+ hi_fi_tts_v0/ ──► speaker_stats.py ───────────────────────► reports/1_speaker_stats.md
                ──► prepare_data.py  ───────────────────────► data/wavs/, splits/candidates/
                    make_splits.py   ───────────────────────► splits/<speaker>/{dev,test,train_*}.tsv
                    make_filelists.py ──────────────────────► data/filelists/, configs/data/, configs/runs.csv
@@ -47,7 +47,7 @@ The pipeline, with the files each step reads (left) and writes (right):
 
  Phase 2: metrics (Mac)
                    evaluate.py      ── uses wavlm_ecapa.py (SIM) and espnet_mcd_f0.py (MCD, F0)
-                   eval_references.py ─────────────────────► reports/eval_references.md + CSVs
+                   eval_references.py ─────────────────────► reports/2_eval_references.md + CSVs
 
  Phase 3: runs (GPU)
  configs/runs.csv + configs/training.yaml
@@ -63,15 +63,15 @@ The pipeline, with the files each step reads (left) and writes (right):
  Phase 4: untrained baseline (Mac)
  configs/experiment/<arm>_010_seed{1,2}.yaml
                ──► untrained_baseline.py: random weights ► synthesize.py ► evaluate.py
-                                                      ───► reports/untrained_baseline.md + CSVs
+                                                      ───► reports/4_untrained_baseline.md + CSVs
 
  Phase 5: pilot (GPU, then Mac)
  run_queue.sh pilot_s_a_010_seed0 pilot_gp_010_seed0 ► results/pilot_*/ (copied back)
-               ──► pilot_report.py  ───────────────────────► reports/pilot.md + figures in reports/pilot/
+               ──► pilot_report.py  ───────────────────────► reports/5_pilot.md + figures in reports/pilot/
 
  Phase 7: analysis (Mac)
  results/<run>/metrics.csv (all 50 runs), reports/eval_references/, reports/untrained_baseline/
-               ──► analyze.py: merge, bootstrap, slopes, mixed models ──► reports/analysis.md + figures and CSVs
+               ──► analyze.py: merge, bootstrap, slopes, mixed models ──► reports/7_analysis.md + figures and CSVs
 
  Phases 8 and 9: demo app (Mac)
  checkpoints/demo/ (weights-only checkpoints, exported on the pod by run_queue.sh),
@@ -108,10 +108,10 @@ made by `synthesize.synthesize_waveform`, which `synthesize.py` and the demo app
 | File | What it does |
 | --- | --- |
 | [scripts/data_utils.py](../../scripts/data_utils.py) | Shared helpers: load the config, list the speakers with their IDs, read Hi-Fi TTS manifests, one seeded random stream per speaker, text-to-IPA conversion through Matcha's `english_cleaners2`, TSV and markdown-table writers. |
-| [scripts/speaker_stats.py](../../scripts/speaker_stats.py) | Counts how much usable audio each of the 10 readers has (from the manifests, no audio read) and writes `reports/speaker_stats.md`, the evidence for which speakers are targets. |
-| [scripts/prepare_data.py](../../scripts/prepare_data.py) | Picks candidate clips per speaker, converts them to trimmed, loudness-normalized 22.05 kHz WAV in `data/wavs/`, converts text to phonemes, and drops clips whose Whisper transcript disagrees with the text. Writes `splits/candidates/<reader>.tsv` and `reports/prepare_data.md`. |
+| [scripts/speaker_stats.py](../../scripts/speaker_stats.py) | Counts how much usable audio each of the 10 readers has (from the manifests, no audio read) and writes `reports/1_speaker_stats.md`, the evidence for which speakers are targets. |
+| [scripts/prepare_data.py](../../scripts/prepare_data.py) | Picks candidate clips per speaker, converts them to trimmed, loudness-normalized 22.05 kHz WAV in `data/wavs/`, converts text to phonemes, and drops clips whose Whisper transcript disagrees with the text. Writes `splits/candidates/<reader>.tsv` and `reports/1_prepare_data.md`. |
 | [scripts/make_splits.py](../../scripts/make_splits.py) | Turns kept candidates into the locked dev (50) and test (100) sets and the nested 10/30/60/120-minute training sets, plus the second 10-minute subset. Refuses to change an existing dev or test set. Writes `splits/<label>_<reader>/` and `splits/summary.md`. |
-| [scripts/make_filelists.py](../../scripts/make_filelists.py) | Builds the 25 data configurations: Matcha filelists in `data/filelists/<config>/`, one data config with its own mel statistics in `configs/data/<config>.yaml`, the 52-row run table `configs/runs.csv`, and `reports/data_configs.md`. |
+| [scripts/make_filelists.py](../../scripts/make_filelists.py) | Builds the 25 data configurations: Matcha filelists in `data/filelists/<config>/`, one data config with its own mel statistics in `configs/data/<config>.yaml`, the 52-row run table `configs/runs.csv`, and `reports/1_data_configs.md`. |
 | [scripts/check_data.py](../../scripts/check_data.py) | Re-derives what every split, audio file, filelist and run should contain, independently of the scripts above, and checks it. Also loads one batch through Matcha's data loader. Exit code 0 means Phase 1 is done. |
 
 ### Scripts: evaluation (Phase 2)
@@ -121,7 +121,7 @@ made by `synthesize.synthesize_waveform`, which `synthesize.py` and the demo app
 | [scripts/evaluate.py](../../scripts/evaluate.py) | Scores a folder of clips: WER/CER with HuBERT and Whisper, SIM with WavLM-ECAPA and SpeechBrain ECAPA, UTMOS, MCD and log-F0 RMSE. One CSV row per clip. Each model runs in its own short-lived process so memory is returned between models. |
 | [scripts/wavlm_ecapa.py](../../scripts/wavlm_ecapa.py) | The WavLM-large + ECAPA-TDNN speaker-embedding model used for the main SIM score (seed-tts-eval's model). Copied from the Open TTS Leaderboard; changes listed in [third_party/README.md](../../third_party/README.md). |
 | [scripts/espnet_mcd_f0.py](../../scripts/espnet_mcd_f0.py) | ESPnet's MCD and log-F0 RMSE, rewritten to compare one pair of clips at a time. Copied code; changes listed in [third_party/README.md](../../third_party/README.md). |
-| [scripts/eval_references.py](../../scripts/eval_references.py) | Scores the real test recordings and their vocoder-only copies, and the SIM ceiling and floor per target, so model results have something to be compared with. Writes `reports/eval_references.md` and `reports/eval_references/*.csv`; exit code 0 means Phase 2 is done. |
+| [scripts/eval_references.py](../../scripts/eval_references.py) | Scores the real test recordings and their vocoder-only copies, and the SIM ceiling and floor per target, so model results have something to be compared with. Writes `reports/2_eval_references.md` and `reports/eval_references/*.csv`; exit code 0 means Phase 2 is done. |
 
 ### Scripts: training harness (Phase 3)
 
@@ -134,15 +134,15 @@ made by `synthesize.synthesize_waveform`, which `synthesize.py` and the demo app
 | [scripts/collect_results.py](../../scripts/collect_results.py) | Copies a finished run's small files (config, loss curves, checkpoint selection, per-clip metrics) into `results/<run>/`, adds its summary rows to `results/summary.csv`, and writes `DONE`. |
 | [scripts/smoke_test.py](../../scripts/smoke_test.py) | Runs the whole Phase 3 chain on the CPU (or, with `--gpu`, on the GPU in mixed precision) with 2-minute data slices and 300 steps, and checks the loss falls, checkpoints exist and metrics come out. Exit code 0 means Phase 3 is done. |
 | [scripts/step_rate.py](../../scripts/step_rate.py) | Phase 5: measures the steps per second of runs that are training right now, and each GPU's memory and load. |
-| [scripts/pilot_report.py](../../scripts/pilot_report.py) | Phase 5, on the Mac: reads the two pilot runs' results and per-checkpoint dev scores, draws the dev WER/SIM curves, loss curves and S-A vs G+ test comparison (with bootstrap intervals), checks go/no-go, and derives the step budget. Writes `reports/pilot.md` and `reports/pilot/`. |
-| [scripts/untrained_baseline.py](../../scripts/untrained_baseline.py) | Builds the 10 main 10-minute runs' models with random weights, exactly as training starts them, saves each as a step-0 checkpoint, and sends them through `synthesize.py` and `evaluate.py`. Writes `reports/untrained_baseline.md` and `reports/untrained_baseline/*.csv`, the floor of every metric and the rule for "did not converge"; exit code 0 means Phase 4 is done. |
+| [scripts/pilot_report.py](../../scripts/pilot_report.py) | Phase 5, on the Mac: reads the two pilot runs' results and per-checkpoint dev scores, draws the dev WER/SIM curves, loss curves and S-A vs G+ test comparison (with bootstrap intervals), checks go/no-go, and derives the step budget. Writes `reports/5_pilot.md` and `reports/pilot/`. |
+| [scripts/untrained_baseline.py](../../scripts/untrained_baseline.py) | Builds the 10 main 10-minute runs' models with random weights, exactly as training starts them, saves each as a step-0 checkpoint, and sends them through `synthesize.py` and `evaluate.py`. Writes `reports/4_untrained_baseline.md` and `reports/untrained_baseline/*.csv`, the floor of every metric and the rule for "did not converge"; exit code 0 means Phase 4 is done. |
 | [scripts/phase0_check.sh](../../scripts/phase0_check.sh) | Setup check from Phase 0: synthesizes one sentence with the pretrained Matcha VCTK model and HiFi-GAN to prove the install works. |
 
 ### Scripts: analysis (Phase 7)
 
 | File | What it does |
 | --- | --- |
-| [scripts/analyze.py](../../scripts/analyze.py) | Merges all 50 runs' per-clip test scores with the real recordings of the same sentences and derives excess WER, normalized SIM and failure rate; marks non-converged runs; bootstraps paired 95% intervals over sentences; fits the loss per halving per arm and target and the mixed model `metric ~ arm * log2(minutes) + (1 \| speaker) + (1 \| sentence)` (plus three robustness fits) with `statsmodels`; computes the data-efficiency ratio and breakdown points; draws the figures; and writes a verdict on H1–H3. Writes `reports/analysis.md` and `reports/analysis/` (figures and CSVs); exit code 0 means its input checks passed. |
+| [scripts/analyze.py](../../scripts/analyze.py) | Merges all 50 runs' per-clip test scores with the real recordings of the same sentences and derives excess WER, normalized SIM and failure rate; marks non-converged runs; bootstraps paired 95% intervals over sentences; fits the loss per halving per arm and target and the mixed model `metric ~ arm * log2(minutes) + (1 \| speaker) + (1 \| sentence)` (plus three robustness fits) with `statsmodels`; computes the data-efficiency ratio and breakdown points; draws the figures; and writes a verdict on H1–H3. Writes `reports/7_analysis.md` and `reports/analysis/` (figures and CSVs); exit code 0 means its input checks passed. |
 
 ### Scripts: demo app (Phases 8 and 9)
 

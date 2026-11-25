@@ -1,7 +1,7 @@
 """Step 1 of Phase 1: how much usable audio each Hi-Fi TTS reader has.
 
 Reads the raw manifests (no audio), applies the same duration/text rules as prepare_data.py and
-writes reports/speaker_stats.md, so the target and pool choices in configs/data_pipeline.yaml
+writes reports/1_speaker_stats.md, so the target and pool choices in configs/data_pipeline.yaml
 can be justified with numbers.
 
 Usage: .venv/bin/python scripts/speaker_stats.py
@@ -74,7 +74,7 @@ def main():
     out_dir = du.repo_path(cfg["paths"]["reports_dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
     df.to_csv(out_dir / "speaker_stats.csv", index=False)
-    with open(out_dir / "speaker_stats.md", "w", encoding="utf-8") as f:
+    with open(out_dir / "1_speaker_stats.md", "w", encoding="utf-8") as f:
         f.write("# Hi-Fi TTS speaker statistics\n\n")
         f.write(
             f"Usable = {c['min_sec']:g}-{c['max_sec']:g} s and text without digits or symbols. Held-out candidates = usable, "
@@ -83,7 +83,7 @@ def main():
         f.write(du.markdown_table(df))
         f.write("\n")
     print(df.to_string(index=False))
-    print(f"\nWrote {out_dir / 'speaker_stats.md'}")
+    print(f"\nWrote {out_dir / '1_speaker_stats.md'}")
 
 
 if __name__ == "__main__":

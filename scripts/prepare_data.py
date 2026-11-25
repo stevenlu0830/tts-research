@@ -15,7 +15,7 @@ For every speaker in configs/data_pipeline.yaml:
                 data/cache/asr/, so the step can resume and later runs reuse them.
   5. decide   - write splits/candidates/<reader>.tsv: one row per candidate with its durations,
                 text, phonemes, transcript, CER and whether it is kept (and why not), plus a
-                per-speaker summary in reports/prepare_data.md.
+                per-speaker summary in reports/1_prepare_data.md.
 
 Usage:
   .venv/bin/python scripts/prepare_data.py                 # all speakers, all steps
@@ -250,7 +250,7 @@ def summarize(spk, df):
 
 
 def write_report(cfg):
-    """reports/prepare_data.md: candidates, kept audio and rejections per speaker."""
+    """reports/1_prepare_data.md: candidates, kept audio and rejections per speaker."""
     rows = []
     for spk in du.speakers(cfg):
         path = du.repo_path(cfg["paths"]["candidates_dir"]) / f"{spk['reader']}.tsv"
@@ -274,7 +274,7 @@ def write_report(cfg):
             row[reason] = (df.reject_reason == reason).sum()
         rows.append(row)
     table = pd.DataFrame(rows)
-    out = du.repo_path(cfg["paths"]["reports_dir"]) / "prepare_data.md"
+    out = du.repo_path(cfg["paths"]["reports_dir"]) / "1_prepare_data.md"
     with open(out, "w", encoding="utf-8") as f:
         f.write("# Data preparation summary\n\n")
         f.write(

@@ -85,7 +85,7 @@ corpora give each speaker under 30 minutes.
 
 ### Speakers chosen
 
-From [reports/speaker_stats.md](reports/speaker_stats.md). "Usable" means 1–15 s clips whose text
+From [reports/1_speaker_stats.md](reports/1_speaker_stats.md). "Usable" means 1–15 s clips whose text
 has no digits or symbols.
 
 | Role | Speaker ID | Hi-Fi TTS reader | Gender | Subset | Usable hours |
@@ -161,7 +161,7 @@ speaker conditioning differ between arms.
   pretrained component and is identical everywhere; this is stated as a limitation.
 - **Not VITS:** it trains its own vocoder end to end, takes far longer and struggles with small data.
 - **Step budget:** every model gets the same steps, batch size and learning-rate schedule: 150k
-  steps, fixed by the pilot ([reports/pilot.md](reports/pilot.md)). S-A's dev curves flattened by
+  steps, fixed by the pilot ([reports/5_pilot.md](reports/5_pilot.md)). S-A's dev curves flattened by
   50k; G+'s similarity kept improving until about 150k.
 - **Sampling in G3 and G+:** speaker-balanced batches, so a 10 min target is not drowned out by the
   14 h pool. A specialized model still sees its speaker about 3× more often per step than G3 does;
@@ -173,7 +173,7 @@ speaker conditioning differ between arms.
 - **Failed runs:** a run whose best dev WER is above 50% counts as non-converged. It is plotted as a
   marked point, never dropped. A run whose test UTMOS and SIM are both no better than the best
   untrained (random-weight) model for that target is also marked as having learned nothing; the
-  bounds are in [reports/untrained_baseline.md](reports/untrained_baseline.md).
+  bounds are in [reports/4_untrained_baseline.md](reports/4_untrained_baseline.md).
 
 ## Evaluation and analysis
 
@@ -190,9 +190,9 @@ next to its value on real recordings, so the reader can tell good from broken.
 
 A vocoder-only reference (real recordings turned into mel spectrograms and back through the frozen
 HiFi-GAN) marks the best score any model in this setup can reach. All reference numbers are in
-[reports/eval_references.md](reports/eval_references.md). At the other end, untrained models with
+[reports/2_eval_references.md](reports/2_eval_references.md). At the other end, untrained models with
 random weights mark where "learned nothing" sits on every metric (WER 100%, SIM 0.03–0.05, UTMOS
-about 1.35, MCD 17–19 dB): [reports/untrained_baseline.md](reports/untrained_baseline.md).
+about 1.35, MCD 17–19 dB): [reports/4_untrained_baseline.md](reports/4_untrained_baseline.md).
 
 - **Main figures:** WER, SIM and UTMOS against per-speaker minutes on a log x-axis. One line per arm,
   one panel per target, error bars across seeds.
@@ -204,7 +204,7 @@ about 1.35, MCD 17–19 dB): [reports/untrained_baseline.md](reports/untrained_b
   - H3's breakdown point is the smallest level where S stays under 50% WER across seeds.
   - If S matches or beats G3 at low data, that is evidence of interference between speakers in a
     small shared model. That is a valid finding too.
-- **Results** (Phase 7, details and every interval in [reports/analysis.md](reports/analysis.md)):
+- **Results** (Phase 7, details and every interval in [reports/7_analysis.md](reports/7_analysis.md)):
   - **H1: supported.** Specialized models lose 5.6 more points of WER per halving of data than G+
     (95% CI 1.2–10.1 with seed-to-seed variation modelled), and more similarity. The direction holds
     on every target; the size comes from target C, where S collapses at 10 min. On similarity, S is
@@ -294,9 +294,9 @@ configs/
   queue.txt      # the 50 main runs in Phase 6 priority order                  [Phase 3]
   callbacks/, logger/  # step-based checkpoints; TensorBoard + CSV (+ W&B) logging [Phase 3]
 scripts/         # data prep, grid generation, run queue, synthesis, evaluation, analysis, demo app
-reports/         # data reports [Phase 1]; evaluation reference scores, eval_references.md [Phase 2];
-                 # untrained-model floor, untrained_baseline.md [Phase 4]; pilot.md [Phase 5];
-                 # verdicts, figures and tables, analysis.md + analysis/ [Phase 7]
+reports/         # data reports [Phase 1]; evaluation reference scores, 2_eval_references.md [Phase 2];
+                 # untrained-model floor, 4_untrained_baseline.md [Phase 4]; 5_pilot.md [Phase 5];
+                 # verdicts, figures and tables, 7_analysis.md + analysis/ [Phase 7]
 results/         # per-run result files and results/summary.csv, copied back from the GPU [Phase 6]
 splits/          # candidate lists, locked dev/test sets, nested training subsets [Phase 1]
 docs/plan/       # phase-by-phase implementation plan
@@ -333,7 +333,7 @@ With Hi-Fi TTS unpacked in `hi_fi_tts_v0/`, run the scripts in order. All settin
 clips.
 
 ```bash
-.venv/bin/python scripts/speaker_stats.py    # reports/speaker_stats.md
+.venv/bin/python scripts/speaker_stats.py    # reports/1_speaker_stats.md
 .venv/bin/python scripts/prepare_data.py     # data/wavs/, splits/candidates/ (Whisper check: about 1 h)
 .venv/bin/python scripts/make_splits.py      # splits/<speaker>/ dev, test and training sets
 .venv/bin/python scripts/make_filelists.py   # data/filelists/, configs/data/, configs/runs.csv
@@ -356,7 +356,7 @@ that hold their texts and real recordings, and writes one CSV row per clip. It r
 ```
 
 `--metrics wer sim` scores only some metrics (checkpoint selection needs only these two). The
-reference run takes about 25 minutes on an M4 Pro and writes `reports/eval_references.md` with its
+reference run takes about 25 minutes on an M4 Pro and writes `reports/2_eval_references.md` with its
 per-clip CSVs in `reports/eval_references/`. Each model runs in its own short-lived process, because
 PyTorch on Apple GPUs keeps memory for every new input length and only hands it back when the
 process ends.
@@ -407,7 +407,7 @@ The scripts can also be run one at a time (`--help` on each): `select_checkpoint
 
 Builds the 10 main 10-minute runs' models (S-A, S-B, S-C, G3, G+; seeds 1 and 2) exactly as
 training starts them, before any step, and scores their test sentences with the same synthesis and
-metrics as trained runs. It writes `reports/untrained_baseline.md` (the floor of every metric and
+metrics as trained runs. It writes `reports/4_untrained_baseline.md` (the floor of every metric and
 the rule for "did not converge") with per-clip CSVs in `reports/untrained_baseline/`; checkpoints
 and audio go to `outputs/untrained/` (git-ignored). Each step is skipped when its output exists.
 
@@ -417,7 +417,7 @@ The pilot trains S-A and G+ at 10 min for 200k steps on the GPU machine (command
 [plan](docs/plan/README.md#phase-5-pilot)). Back on the Mac, with its results copied back:
 
 ```bash
-.venv/bin/python scripts/pilot_report.py   # reports/pilot.md + figures in reports/pilot/
+.venv/bin/python scripts/pilot_report.py   # reports/5_pilot.md + figures in reports/pilot/
 ```
 
 It draws dev WER and SIM per checkpoint, the loss curves and S-A against G+ on target A's test set,
@@ -429,7 +429,7 @@ checks go/no-go and derives the step budget. While a run is still training,
 With every run's `results/<run>/` copied back from the GPU machine:
 
 ```bash
-.venv/bin/python scripts/analyze.py   # reports/analysis.md + figures and CSVs in reports/analysis/; exit code 0 = checks passed
+.venv/bin/python scripts/analyze.py   # reports/7_analysis.md + figures and CSVs in reports/analysis/; exit code 0 = checks passed
 ```
 
 It merges all 50 runs' per-clip scores with the real recordings', derives excess WER, normalized SIM

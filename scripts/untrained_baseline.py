@@ -24,7 +24,7 @@ Outputs:
   reports/untrained_baseline/<run>.csv             per clip, every metric
   reports/untrained_baseline/summary.csv           per model and target: evaluate.py's means
   reports/untrained_baseline/floor.csv             per target: the untrained bound of each metric
-  reports/untrained_baseline.md                    tables, clip lengths, findings and checks
+  reports/4_untrained_baseline.md                  tables, clip lengths, findings and checks
 
 Every step is skipped when its output exists, so an interrupted run continues where it stopped.
 
@@ -46,7 +46,7 @@ import synthesize as syn
 
 OUT_ROOT = "outputs/untrained"
 REPORT_DIR = "reports/untrained_baseline"
-REPORT = "reports/untrained_baseline.md"
+REPORT = "reports/4_untrained_baseline.md"
 CKPT_NAME = "step_0000000.ckpt"
 LEVEL = 10  # minutes; the mel statistics of the other levels differ by about 0.01
 

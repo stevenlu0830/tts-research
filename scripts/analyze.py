@@ -34,7 +34,7 @@ Inputs:
   reports/eval_references/summary.csv, real_test.csv      Phase 2: real recordings, SIM floor
   reports/untrained_baseline/summary.csv, floor.csv       Phase 4: untrained models
 Outputs, in reports/:
-  analysis.md                       verdicts, tables, figures and method
+  7_analysis.md                     verdicts, tables, figures and method
   analysis/clips.csv                every scored clip with its derived metrics (9,000 rows)
   analysis/runs.csv                 per run and target: every metric, flags, intervals
   analysis/conditions.csv           per arm, level, subset and target: seed mean, interval, each seed
@@ -67,7 +67,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "results"
 REF_DIR = ROOT / "reports" / "eval_references"
 UNTRAINED_DIR = ROOT / "reports" / "untrained_baseline"
-REPORT = ROOT / "reports" / "analysis.md"
+REPORT = ROOT / "reports" / "7_analysis.md"
 FIG_DIR = ROOT / "reports" / "analysis"
 
 ARMS = ["S", "G3", "G+"]

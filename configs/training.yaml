@@ -3,7 +3,7 @@
 # configs by hand. Every arm gets the same steps, batch size and learning rate (Matcha's default
 # Adam, lr 1e-4), so only the training data and the speaker conditioning differ between arms.
 
-# Step budget, fixed by the Phase 5 pilot (reports/pilot.md): the larger of 1.5x the step where
+# Step budget, fixed by the Phase 5 pilot (reports/5_pilot.md): the larger of 1.5x the step where
 # pooled dev WER flattened (G+: 70k, so 105k) and the step where dev SIM flattened (G+ on target B:
 # 150k). S-A flattened at 40-50k. Must be a multiple of checkpoint_every_steps.
 max_steps: 150000

@@ -28,7 +28,7 @@ Outputs:
   reports/eval_references/vocoder_test.csv        per clip, vocoder-only
   reports/eval_references/sim_pairs.csv           per clip and target: SIM against the target's references
   reports/eval_references/summary.csv             per target and condition: the reference numbers
-  reports/eval_references.md                      the same as tables, plus the checks
+  reports/2_eval_references.md                    the same as tables, plus the checks
 
 Usage: .venv/bin/python scripts/eval_references.py   (about 25 minutes on an M4 Pro)
 Exit code 0 = all checks passed, 1 = at least one failed.
@@ -53,7 +53,7 @@ DENOISER_STRENGTH = 0.00025  # Matcha's synthesis default
 MEL_CONFIG = "configs/data/gp_120.yaml"  # every data configuration shares these mel settings
 VOCODER_DIR = "outputs/eval_references/vocoder"
 REPORT_DIR = "reports/eval_references"
-REPORT = "reports/eval_references.md"
+REPORT = "reports/2_eval_references.md"
 POOL_CLIPS = 50  # floor clips per pool speaker
 POOL_STREAM = 10  # random stream for choosing them (Phase 1 uses streams 1 and 2)
 

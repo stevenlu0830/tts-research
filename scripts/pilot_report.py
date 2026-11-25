@@ -6,7 +6,7 @@ answers the three questions Phase 5 has to settle before the main grid:
 
   1. Go or no-go: did both runs finish, and is G+ at 10 min intelligible on every target?
      "Intelligible" here means the test HuBERT WER is within 2 points of the vocoder-only reference,
-     the best any model in this setup can reach (reports/eval_references.md).
+     the best any model in this setup can reach (reports/2_eval_references.md).
   2. The step budget: where each run's dev curves stop improving. Each curve is first smoothed
      over 3 neighbouring checkpoints (a 50-sentence dev set moves by one word at a time). A curve
      has flattened at the earliest checkpoint whose smoothed value is within 0.5 points of WER
@@ -23,7 +23,7 @@ Inputs:
   outputs/runs/<run>/select/step_*/scores.csv                        per-clip dev scores (git-ignored)
   reports/eval_references/summary.csv                                vocoder and real-recording scores
 Outputs, in reports/:
-  pilot.md                       findings, tables and decisions
+  5_pilot.md                     findings, tables and decisions
   pilot/dev_curves.png           dev WER and SIM per checkpoint, per target
   pilot/loss_curves.png          training and validation loss by step
   pilot/test_target_a.png        S-A against G+ on target A's test set
@@ -46,7 +46,7 @@ import pandas as pd  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "results"
 OUT_ROOT = ROOT / "outputs" / "runs"
-REPORT = ROOT / "reports" / "pilot.md"
+REPORT = ROOT / "reports" / "5_pilot.md"
 FIG_DIR = ROOT / "reports" / "pilot"
 
 RUNS = {"S-A": "pilot_s_a_010_seed0", "G+": "pilot_gp_010_seed0"}
