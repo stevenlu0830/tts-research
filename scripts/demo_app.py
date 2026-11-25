@@ -424,15 +424,21 @@ def scores_html(card):
     sim = "how close the voice is to the speaker's real recordings (WavLM)"
     if card.sim_real is not None and card.sim_floor is not None:
         sim += f": the speaker's own recordings score {card.sim_real:.2f}, other people's voices {card.sim_floor:.2f}"
-    legend = (
-        "<b>WER</b>: share of words a speech recognizer (HuBERT) gets wrong. "
-        f"<b>SIM</b>: {html.escape(sim)}. <b>UTMOS</b>: predicted naturalness, from 1 (bad) to 5 (excellent)."
+    legend = "".join(
+        f"<li><b>{name}</b>: {html.escape(text)}.</li>"
+        for name, text in (
+            ("WER", "share of words a speech recognizer (HuBERT) gets wrong"),
+            ("SIM", sim),
+            ("UTMOS", "predicted naturalness, from 1 (bad) to 5 (excellent)"),
+        )
     )
+    small = "font-size:.9em;opacity:.8"
     return (
         f'<div style="margin-top:12px"><b>{html.escape(card.title)}</b>'
         f'<table style="border-collapse:collapse;margin:6px 0;width:auto"><thead><tr>{head}</tr></thead>'
         f"<tbody>{body}</tbody></table>"
-        f'<p style="font-size:.9em;opacity:.8;margin:4px 0">{html.escape(card.note)} {legend}</p></div>'
+        f'<p style="{small};margin:4px 0">{html.escape(card.note)}</p>'
+        f'<ul style="{small};margin:4px 0">{legend}</ul></div>'
     )
 
 
