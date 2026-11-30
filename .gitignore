@@ -27,3 +27,5 @@ third_party/Matcha-TTS/matcha/utils/monotonic_align/core.c
 .DS_Store
 .idea/
 .vscode/
+reports/11_report.docx
+reports/11_report.pdf

@@ -82,6 +82,12 @@ The pipeline, with the files each step reads (left) and writes (right):
                    demo_app.py: text + speaker + model ► synthesize.synthesize_waveform ► audio + scores at http://localhost:7860
                    demo_help.py: the help page at http://localhost:7860/help (study and model architecture)
                    demo_check.py    ── exit code 0 = Phases 8 and 9 done
+
+ Phase 11: the report (Mac, with Microsoft Word)
+ reports/analysis/*.csv, reports/pilot/, reports/eval_references/, splits/summary.md
+               ──► report_figures.py: print-sized figures ──► reports/report/*.png
+               ──► build_report.py: text + tables + figures ──► reports/11_report.docx
+                   (Word fills in the contents and lists with page numbers) ──► reports/11_report.pdf
 ```
 
 Three design choices run through all of it:
@@ -143,6 +149,13 @@ made by `synthesize.synthesize_waveform`, which `synthesize.py` and the demo app
 | File | What it does |
 | --- | --- |
 | [scripts/analyze.py](../../scripts/analyze.py) | Merges all 50 runs' per-clip test scores with the real recordings of the same sentences and derives excess WER, normalized SIM and failure rate; marks non-converged runs; bootstraps paired 95% intervals over sentences; fits the loss per halving per arm and target and the mixed model `metric ~ arm * log2(minutes) + (1 \| speaker) + (1 \| sentence)` (plus three robustness fits) with `statsmodels`; computes the data-efficiency ratio and breakdown points; draws the figures; and writes a verdict on H1–H3. Writes `reports/7_analysis.md` and `reports/analysis/` (figures and CSVs); exit code 0 means its input checks passed. |
+
+### Scripts: report (Phase 11)
+
+| File | What it does |
+| --- | --- |
+| [scripts/report_figures.py](../../scripts/report_figures.py) | Redraws the report's figures 6.5 inches wide with 7–9 point text on white, from the tables Phase 7 already wrote (nothing is recomputed): the study design, test scores against minutes, loss per halving, the generic-minus-specialized gap, every 10-minute run, and the pilot's dev curves. Uses `analyze.py`'s colours, markers and axes. Writes `reports/report/*.png`. |
+| [scripts/build_report.py](../../scripts/build_report.py) | Writes the final report as a Word file with the standard library only (a .docx is zipped XML): letter of transmittal, title page, summary, contents, lists of figures and tables, the five body sections, references, bibliography and appendices A–E, with pages before the introduction numbered i, ii, … and the body from 1. The prose is in the script; every table number is read from `reports/analysis/*.csv`, the reference scores and `splits/summary.md`. With Microsoft Word installed it has Word fill in the contents and lists with page numbers and export `reports/11_report.pdf` (AppleScript, by document name only); `--no-word` writes the .docx alone. Prints the body word count. Placeholders only the author can fill are highlighted in yellow. |
 
 ### Scripts: demo app (Phases 8 and 9)
 

@@ -296,7 +296,8 @@ configs/
 scripts/         # data prep, grid generation, run queue, synthesis, evaluation, analysis, demo app
 reports/         # data reports [Phase 1]; evaluation reference scores, 2_eval_references.md [Phase 2];
                  # untrained-model floor, 4_untrained_baseline.md [Phase 4]; 5_pilot.md [Phase 5];
-                 # verdicts, figures and tables, 7_analysis.md + analysis/ [Phase 7]
+                 # verdicts, figures and tables, 7_analysis.md + analysis/ [Phase 7];
+                 # the final report, 11_report.docx/.pdf + figures in report/ [Phase 11]
 results/         # per-run result files and results/summary.csv, copied back from the GPU [Phase 6]
 splits/          # candidate lists, locked dev/test sets, nested training subsets [Phase 1]
 docs/plan/       # phase-by-phase implementation plan
@@ -468,6 +469,24 @@ at a high level: the three kinds of model (Independent, G3, G+), a diagram of wh
 Matcha-TTS model, how one shared model speaks with several voices, and what happens when you press
 Generate. Its numbers are read from the configs (`demo_help.py`; run it on its own to write
 `outputs/demo_help.html` and view the page without the app).
+
+### Report (Phase 11)
+
+The final report, a formal work term report (letter of transmittal, title page, summary, contents,
+lists of figures and tables, introduction, methods, discussion, conclusions, recommendations,
+references, bibliography, appendices), built from Phase 7's tables:
+
+```bash
+.venv/bin/python scripts/report_figures.py   # print-sized figures in reports/report/
+.venv/bin/python scripts/build_report.py     # reports/11_report.docx, then the PDF through Microsoft Word
+```
+
+`build_report.py` needs no extra packages. With Microsoft Word installed it opens the file in Word
+(by name, leaving other documents alone), fills in the table of contents and both lists with page
+numbers, saves the .docx and exports `reports/11_report.pdf`; `--no-word` writes only the .docx, and
+Word then fills in the page numbers when the file is opened. Yellow highlights mark what only the
+author can fill in. Once you start revising in Word, edit the .docx directly: rerunning the script
+overwrites it.
 
 ### Dependencies
 

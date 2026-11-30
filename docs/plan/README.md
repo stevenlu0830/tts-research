@@ -17,10 +17,10 @@ roughly full-time work; part-time, stretch Phases 1–3 to about 4 weeks.
 | [5. Pilot](#phase-5-pilot) | W3 | vast.ai | Go/no-go decision, real time per run, step budget fixed | Done |
 | [6. Main training grid](#phase-6-main-training-grid) | W4–W8 | vast.ai | 50 runs done, each with test audio and metrics | Done |
 | [7. Analysis](#phase-7-analysis) | W6–W9 | Mac | Final figures, slope tests, a verdict on H1–H3 | Done |
-| [8. Demo app](#phase-8-demo-app) | W7 (3–4 days) | Mac | The page plays a clip for every speaker, model and reference, using stand-in models | Not started |
-| [9. Demo with trained models](#phase-9-demo-with-trained-models) | W9 (1–2 days) | Mac | Every finished run plays from its trained model, with its test scores | Not started |
+| [8. Demo app](#phase-8-demo-app) | W7 (3–4 days) | Mac | The page plays a clip for every speaker, model and reference, using stand-in models | Done |
+| [9. Demo with trained models](#phase-9-demo-with-trained-models) | W9 (1–2 days) | Mac | Every finished run plays from its trained model, with its test scores | Done |
 | [10. Listening test](#phase-10-listening-test) | — | — | — | Dropped |
-| [11. Writing](#phase-11-writing) | W9–W12 | Mac | Thesis submitted | Not started |
+| [11. Writing](#phase-11-writing) | W9–W12 | Mac | Thesis submitted | First full draft written |
 
 The main risks to the schedule are the speaker-balanced sampler and checkpoint selection in Phase 3,
 and alignment in Phase 5. Everything else is routine scripting.
@@ -791,3 +791,38 @@ real recordings mixed in as anchors, and 15–20 listeners.
 
 Introduction and Method can be written during Phase 6, and Results during Phase 7. Weeks 11–12 are
 for Discussion, supervisor feedback and revisions.
+
+**Progress:** first full draft written (2026-11-30) as a formal work term report:
+[reports/11_report.docx](../../reports/11_report.docx) (to edit) and
+[reports/11_report.pdf](../../reports/11_report.pdf) (to read), 29 pages on US Letter with 1-inch
+margins. It has a letter of transmittal, title page, summary, table of contents, lists of figures and
+tables, introduction, methods and materials, discussion, conclusions, recommendations, references,
+bibliography and appendices A–E (data, complete results, pilot, training settings, software). The
+body from the introduction to the recommendations is 2,974 words, inside the 1,000–3,000 limit
+(headings, tables, captions and notes not counted). Pages before the introduction are numbered i, ii,
+… with the title page counted as i but not numbered; the body starts at 1 (not shown on its first
+page) and the appendices continue it; every major section starts on a new page.
+
+```bash
+.venv/bin/python scripts/report_figures.py   # print-sized figures in reports/report/
+.venv/bin/python scripts/build_report.py     # reports/11_report.docx, and the PDF through Word
+```
+
+Decisions made while doing it:
+
+- **Word, not a Claude doc or Markdown:** the page numbering rules (Roman then Arabic, unnumbered
+  title and first body page, lists with page numbers) need a paginated format. `build_report.py`
+  writes the .docx from plain XML, so no new package was added; Word then fills in the contents and
+  both lists and exports the PDF. Once revisions start in Word, the .docx is the master copy:
+  rerunning the script overwrites hand edits.
+- **The letter of transmittal comes first, before the title page,** and is not numbered, so the title
+  page can be page i as the guidelines say. Move it after the title page if the coordinator wants it
+  there.
+- **Placeholders** for everything only the author knows (names, addresses, student number, manager,
+  department, company, dates, confidentiality) are highlighted in yellow. The letter must be signed by
+  hand after printing.
+- **The H1 interval quoted is the seed-aware fit** (random effect per trained model), as Phase 7
+  recommends; Appendix B, Table B3 gives every fit.
+- **Citations were checked** against publisher records (Crossref, ISCA Archive, PMLR, NeurIPS
+  proceedings). Jia et al. (2018) has conflicting page numbers in different sources; the publisher's
+  (4480–4490) is used.
