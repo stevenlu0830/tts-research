@@ -710,8 +710,10 @@ def discussion(doc, d):
     doc.h2("3.2\tRate of degradation (H1)")
     doc.p("Figure 2 shows the three metrics against minutes for each target. At 60 and 120 minutes the arms are "
           "almost indistinguishable on WER, within about one point of the real recordings. As data shrinks, the "
-          "specialized models lose ground first and fastest: at 10 minutes their excess WER was 1.9 points for "
-          "speaker A, 3.3 for B and 54.7 for C, against at most 2.0 for G3 and 1.0 for G+ (Table B1, Appendix B). "
+          "specialized models lose ground first and fastest: at 10 minutes their test WER was 3.3%, 4.9% and "
+          "55.4% for speakers A, B and C (Table B1), or 1.9, 3.3 and 54.7 points above the real recordings "
+          "(Table 3). G3 was 0.6, 0.7 and 2.0 points above them; G+ was 0.4 below for A and 0.4 and 1.0 above "
+          "for B and C. "
           "G+ hardly changed over the whole range, losing 0.07 WER points per halving against 6.0 for S "
           "(Figure 3).")
     doc.p("Table 4 gives the test of H1. Specialized models lost 5.6 more WER points per halving than G+ and 5.3 "
@@ -790,7 +792,7 @@ def discussion(doc, d):
     doc.p("Table 6 restates the results as the data each arm needs to reach a quality bar. To come within one "
           "WER point of the real recordings, S needed about 29 minutes per speaker against 12 for G3 and 10 or "
           "less for G+: 2.5 times and at least 2.9 times as much. At the strictest similarity bar the order "
-          "reverses, because the generic arms level off below their speakers’ own similarity.")
+          "reverses, because the generic arms level off below their speakers’ own similarity (Table B4).")
     rows = []
     for metric, bar in [("excess_wer", 0.005), ("excess_wer", 0.01), ("sim_norm", 0.90), ("sim_norm", 0.95)]:
         e = d.eff[(d.eff["metric"] == metric) & np.isclose(d.eff["bar"], bar) & (d.eff["target"] == "all")].iloc[0]
@@ -980,7 +982,8 @@ def appendices(doc, d):
           "of two seeds). Table B2 gives the test WER of every run at 10 and 30 minutes, the basis of the "
           "breakdown points. Table B3 gives every fit of the mixed model: the planned model, the model with a "
           "random effect per trained model used in the discussion, that model with the second 10-minute subset "
-          "added, and that model without the two non-converged runs.")
+          "added, and that model without the two non-converged runs. Table B4 gives the normalized similarity of "
+          "every arm and level, for each target and for all three together.")
     rows = []
     for arm in A.ARMS:
         rows.append(("group", {"S": "S (specialized)", "G3": "G3 (generic, targets only)", "G+": "G+ (generic + pool)"}[arm]))
@@ -1024,6 +1027,19 @@ def appendices(doc, d):
               rows, [2460, 2000, 2000, 2000, 900], new_page=True,
               note="How much more the first arm loses per halving of data than the second, with 95% CIs. Positive "
                    "values support H1 (first two columns) and H2 (third column).")
+    rows = []
+    for arm in A.ARMS:
+        rows.append(("group", {"S": "S (specialized)", "G3": "G3 (generic, targets only)", "G+": "G+ (generic + pool)"}[arm]))
+        for t in A.TARGETS + ["all"]:
+            cells = ["All three" if t == "all" else f"Speaker {t}"]
+            cells += [num("sim_norm", d.cond_value(arm, lv, t, "sim_norm").estimate) for lv in A.LEVELS_DOWN]
+            rows.append(cells)
+    doc.table("B4", "Normalized SIM per arm, level and target",
+              [["Target"] + [f"{lv} min" for lv in A.LEVELS_DOWN]],
+              rows, [1760, 1900, 1900, 1900, 1900], new_page=True,
+              note="Mean of two seeds, first 10-minute subset. 1 means as similar as the speaker’s own recordings "
+                   "are to each other; 0 means no more similar than another speaker. Values slightly above 1 are "
+                   "within measurement noise. Table 6 reads its similarity bars off these values.")
 
     # ---- C: pilot ----------------------------------------------------------------------------------
     doc.h1("Appendix C: Pilot Study and Step Budget")
